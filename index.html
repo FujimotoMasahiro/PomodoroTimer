@@ -230,6 +230,8 @@
         .np-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 12px; }
         .np-label { margin: 0; font-size: 12px; color: var(--pt-muted); letter-spacing: .06em; }
         .np-title { margin: 0; font-size: 18px; font-weight: 500; }
+        .local-main-slot:not(:empty) { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--pt-line); }
+        #local-now-playing:empty { display: none; }
         #active-source-label { color: var(--pt-ink); }
         #active-phase-badge { font-weight: 500; border-radius: 999px; padding: .4em .8em; }
         .volume-warning { margin: 10px 0 0; font-size: 13px; color: var(--pt-pause); }
@@ -405,9 +407,9 @@
                             <div id="localVideoContainer" style="display:none;">
                                 <video id="localVideoPlayer" controls playsinline></video>
                             </div>
-                            <p id="local-now-playing" class="text-muted small mb-0 mt-2">
-                                設定の「ローカルファイル」からファイルを追加してください。
-                            </p>
+                            <p id="local-now-playing" class="text-muted small mb-0 mt-2"></p>
+                            <!-- ローカルファイルの管理 UI (#local-manager) はここへ移ってくる -->
+                            <div id="local-main-slot" class="local-main-slot"></div>
                         </div>
                         <div id="noneWrapper" class="active-source-content" style="display:none;">
                             <p class="text-muted mb-0 py-3 text-center">音源は使用されていません</p>
@@ -475,6 +477,13 @@
 
                                 <div class="mb-3 source-setting" id="local-settings" data-source="local">
                                     <label class="form-label d-block">ローカルファイル (音源・動画)</label>
+                                    <p class="form-text mt-0" id="local-manager-moved-note" style="display:none;">
+                                        ファイルの追加・削除・並べ替えは、左の「いま流れている音」欄で行えます。
+                                    </p>
+                                    <!-- ローカルファイルの管理 UI。ローカルを今流しているときは「いま流れている音」カードへ移し (#46)、
+                                         流していないとき (休憩中だけローカル など) はここに置く。 -->
+                                    <div id="local-settings-slot">
+                                    <div id="local-manager">
                                     <div class="d-flex flex-wrap gap-2 mb-2">
                                         <button type="button" id="local-add-btn"
                                             class="btn btn-sm btn-outline-primary">ファイルを追加</button>
@@ -491,6 +500,8 @@
                                         並び順はドラッグで入れ替えられます。
                                     </div>
                                     <div class="form-text" id="local-file-note"></div>
+                                    </div>
+                                    </div>
                                 </div>
 
 

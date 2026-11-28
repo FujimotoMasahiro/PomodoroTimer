@@ -92,6 +92,55 @@ test.describe('ローカルファイル: 設定 UI', () => {
 });
 
 // ---------------------------------------------------------------------------
+// 管理 UI の置き場所 (#46): ローカルを今流しているときは「いま流れている音」カード (メイン列) に出す。
+// 流していないとき (休憩中だけローカル) は設定パネルに出して、いつでも管理できるようにする。
+test.describe('ローカルファイル: 管理 UI の置き場所', () => {
+  const inMainCard = '.now-playing #local-manager';
+  const inSettings = '#local-settings #local-manager';
+
+  test('作業中の音源にすると、追加ボタンと一覧がメイン列のカードに出る', async ({ page }) => {
+    await gotoApp(page, { openSettings: false });
+    await page.evaluate(() => {
+      const sel = document.getElementById('work-source');
+      sel.value = 'local';
+      sel.dispatchEvent(new Event('change'));
+    });
+    // 設定パネルを閉じたままでも、メイン列から追加・削除できる
+    await expect(page.locator(inMainCard)).toHaveCount(1);
+    await expect(page.locator('#local-add-btn')).toBeVisible();
+    await expect(page.locator('#local-clear-btn')).toBeVisible();
+    await expect(page.locator('#local-file-list')).toBeVisible();
+    await expect(page.locator('#local-file-list')).toContainText('まだファイルがありません');
+
+    await page.locator('#local-file-input').setInputFiles([AUDIO_FILE, VIDEO_FILE]);
+    await expect(page.locator(`${inMainCard} .local-file-row`)).toHaveCount(2);
+    await expect(page.locator('#local-now-playing')).toContainText('track-a.mp3');
+  });
+
+  test('設定パネル側は案内だけになる', async ({ page }) => {
+    await gotoApp(page);
+    await page.selectOption('#work-source', 'local');
+    await expect(page.locator(inSettings)).toHaveCount(0);
+    await expect(page.locator('#local-manager-moved-note')).toBeVisible();
+  });
+
+  test('休憩中だけローカルのときは設定パネル側で管理でき、休憩に入るとメイン列へ移る', async ({ page }) => {
+    await gotoApp(page);
+    await page.selectOption('#break-source', 'local');
+    await expect(page.locator(inSettings)).toHaveCount(1);
+    await expect(page.locator('#local-manager-moved-note')).toBeHidden();
+    await page.locator('#local-file-input').setInputFiles([AUDIO_FILE]);
+    await expect(page.locator(`${inSettings} .local-file-row`)).toHaveCount(1);
+
+    // 作業 → 休憩へ進めると、一覧ごとメイン列のカードへ移る
+    await page.locator('#start-btn').click();
+    await page.locator('#skip-btn').click();
+    await expect(page.locator('#active-source-label')).toHaveText('ローカルファイル');
+    await expect(page.locator(`${inMainCard} .local-file-row`)).toHaveCount(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
 test.describe('ローカルファイル: 一覧の管理', () => {
   // 設定は選んでいる音源の分だけ出るので、ローカルを選んでから一覧を触る
   test.beforeEach(async ({ page }) => {
