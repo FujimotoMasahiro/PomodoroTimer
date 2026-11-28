@@ -299,6 +299,8 @@ export class YouTubeManager {
         // 動画・再生位置・再生/一時停止に定期的に追従させる。
         this.pipPageUrl = options.pipPageUrl || 'pip.html';
         this.onPipChange = typeof options.onPipChange === 'function' ? options.onPipChange : null;
+        // 小窓の中身を作った直後に呼ぶ (呼び出し側がタイマー表示を重ねるのに使う)。
+        this.onPipWindow = typeof options.onPipWindow === 'function' ? options.onPipWindow : null;
         this._pipWindow = null;
         this._pipPlayer = null;
         this._pipSyncTimer = null;
@@ -332,6 +334,11 @@ export class YouTubeManager {
 
     isPipOpen() {
         return !!this._pipWindow;
+    }
+
+    // 開いている小窓の window (なければ null)。
+    getPipWindow() {
+        return this._pipWindow;
     }
 
     // 再生中 (または読み込み中) か。タブ切替時の自動ワイプ判定に使う。
@@ -381,6 +388,7 @@ export class YouTubeManager {
             frame.src = new URL(this.pipPageUrl, document.baseURI).href;
             doc.body.appendChild(frame);
             pipWindow.addEventListener('pagehide', () => this._onPipClosed(pipWindow), { once: true });
+            if (this.onPipWindow) { try { this.onPipWindow(pipWindow); } catch (_) {} }
 
             await new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
             if (this._pipWindow !== pipWindow) return false; // 読み込み中に閉じられた

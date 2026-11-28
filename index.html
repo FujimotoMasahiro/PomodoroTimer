@@ -218,6 +218,7 @@
         .kbd-hint { margin: 0; font-size: 12px; color: var(--pt-muted); }
         .kbd-hint kbd { font-family: var(--pt-font-num); font-size: 11px; color: var(--pt-ink); background: var(--pt-surface); border: 1px solid var(--pt-line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; }
         @media (hover: none) { .kbd-hint { display: none; } }
+        .timer-pip-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; }
         @media (max-width: 400px) { .btn-main { min-width: 0; --bs-btn-padding-x: 28px; } }
 
         /* ===== いま流れている音 ===== */
@@ -321,6 +322,14 @@
                             <button id="skip-btn" class="btn btn-round" style="display:none;" title="スキップ"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 5l10 7-10 7zM17 5h2v14h-2z"/></svg><span class="visually-hidden">スキップ</span></button>
                         </div>
                         <p class="kbd-hint"><kbd>Space</kbd> キーで開始・一時停止</p>
+                        <!-- 残り時間を最前面の小窓 (ワイプ) に大きく出す。Document PiP 対応ブラウザだけ JS で表示する -->
+                        <div id="timer-pip-row" class="timer-pip-row" style="display:none !important;">
+                            <button type="button" id="timer-pip-btn" class="btn btn-outline-secondary btn-sm">タイマーをワイプで表示</button>
+                            <div class="form-check form-check-inline m-0">
+                                <input class="form-check-input" type="checkbox" id="timer-pip-auto" checked>
+                                <label class="form-check-label small text-muted" for="timer-pip-auto">タブを切り替えたら自動で表示</label>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
