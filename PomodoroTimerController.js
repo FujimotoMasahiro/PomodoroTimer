@@ -647,12 +647,13 @@ function renderLocalFileList() {
 
 function updateLocalNowPlayingLabel() {
     if (localItems.length === 0) {
-        setLocalNowPlaying('設定の「ローカルファイル」からファイルを追加してください。');
+        // 一覧側に「まだファイルがありません」が出るので、ここは空にして重複させない
+        setLocalNowPlaying('');
         return;
     }
     const queue = getLocalQueue();
     if (queue.length === 0) {
-        setLocalNowPlaying('一覧は残っていますが、ファイルが選ばれていません。設定の「選び直す」から指定してください。');
+        setLocalNowPlaying('一覧は残っていますが、ファイルが選ばれていません。一覧の「選び直す」から指定してください。');
         return;
     }
     setLocalNowPlaying(`再生中: ${queue[0].name}（終わると一番下へ回ります）`);
@@ -953,6 +954,7 @@ function updateActiveSourceDisplay() {
     for (const key in sourceWrappers) {
         if (sourceWrappers[key]) sourceWrappers[key].style.display = (key === activeKey) ? 'block' : 'none';
     }
+    placeLocalManager(activeKey === 'local');
     if (activeSourceLabel) activeSourceLabel.textContent = label;
 
     if (activePhaseBadge) {
@@ -969,6 +971,21 @@ function updateActiveSourceDisplay() {
         activePhaseBadge.className = `badge ${m.cls}`;
         activePhaseBadge.textContent = m.text;
     }
+}
+
+// ローカルファイルの管理 UI (追加・削除・一覧) の置き場所 (#46)。
+// 今のフェーズでローカルを流しているときは「いま流れている音」カードの中に、
+// そうでないとき (休憩中だけローカル など) は設定パネルに置き、いつでも管理できるようにする。
+// DOM ノードごと移すので、イベントや一覧の状態はそのまま引き継がれる。
+const localManager = document.getElementById('local-manager');
+const localMainSlot = document.getElementById('local-main-slot');
+const localSettingsSlot = document.getElementById('local-settings-slot');
+const localManagerMovedNote = document.getElementById('local-manager-moved-note');
+function placeLocalManager(inMain) {
+    if (!localManager || !localMainSlot || !localSettingsSlot) return;
+    const target = inMain ? localMainSlot : localSettingsSlot;
+    if (localManager.parentElement !== target) target.appendChild(localManager);
+    if (localManagerMovedNote) localManagerMovedNote.style.display = inMain ? '' : 'none';
 }
 
 // 選んでいる音源に関係する設定だけを見せる。
