@@ -506,9 +506,12 @@
 
 
                                 <h3 class="settings-heading">切り替わりの合図</h3>
-                                <div class="mb-3">
-                                    <audio id="audioPlayer2" src="music/目覚まし時計のアラーム.mp3" controls class="w-100"></audio>
-                                    <div class="form-text">作業と休憩が切り替わるときに鳴る音です。ここで試しに鳴らせます。</div>
+                                <div class="mb-3" id="chime-settings">
+                                    <audio id="audioPlayer2" src="music/目覚まし時計のアラーム.mp3" preload="auto" class="d-none"></audio>
+                                    <div class="form-check form-switch">
+                                        <input class="form-check-input" type="checkbox" role="switch" id="chime-toggle" checked>
+                                        <label class="form-check-label" for="chime-toggle">合図の音を鳴らす</label>
+                                    </div>
                                 </div>
 
                                 <h3 class="settings-heading">通知</h3>
@@ -516,10 +519,6 @@
                                     <div class="form-check form-switch">
                                         <input class="form-check-input" type="checkbox" role="switch" id="notify-toggle">
                                         <label class="form-check-label" for="notify-toggle">デスクトップ通知</label>
-                                    </div>
-                                    <div class="form-text">
-                                        作業・休憩が切り替わってタイマー音が鳴るときに、ブラウザの通知も出します。
-                                        別のタブやアプリで作業中でも気づけます。
                                     </div>
                                     <div class="form-text text-danger" id="notify-status" role="status"></div>
                                 </div>

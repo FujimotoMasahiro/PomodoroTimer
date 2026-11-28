@@ -1390,11 +1390,6 @@ function isTimerRunning() {
 }
 
 var WIPE_MODES = ['auto', 'start', 'manual'];
-var WIPE_NOTES = {
-    auto: 'タブやアプリを切り替えると、最前面の小窓に残り時間を出します。',
-    start: 'スタートすると小窓を開き、閉じるまで出しておきます。',
-    manual: '「ワイプで表示」を押したときだけ小窓を出します。',
-};
 var WIPE_NOTE_FAILED = 'ブラウザの制限で自動では出せませんでした。確実に出すなら「スタートしたら出しておく」にしてください。';
 var wipeAutoFailed = false;
 
@@ -1411,7 +1406,9 @@ function updateWipeNote() {
     const note = document.getElementById('wipe-note');
     if (!note) return;
     const failed = wipeAutoFailed && getWipeMode() === 'auto';
-    note.textContent = failed ? WIPE_NOTE_FAILED : WIPE_NOTES[getWipeMode()];
+    // 普段は説明文を出さない (選択肢の文言で足りる)。自動で開けなかったときの案内だけ出す
+    note.textContent = failed ? WIPE_NOTE_FAILED : '';
+    note.hidden = !failed;
     note.classList.toggle('is-warn', failed);
 }
 
@@ -1653,6 +1650,27 @@ function startCountdown() {
     intervalId = setInterval(timer, oneSecond);
 }
 
+// 切り替わりの合図 (ON/OFF のみ。既定は ON)
+const CHIME_ENABLED_KEY = 'pomodoro_chime_enabled';
+const chimeToggle = document.getElementById('chime-toggle');
+
+function loadChimeEnabled() {
+    try { return localStorage.getItem(CHIME_ENABLED_KEY) !== 'false'; } catch (_) { return true; }
+}
+
+if (chimeToggle) {
+    chimeToggle.checked = loadChimeEnabled();
+    chimeToggle.addEventListener('change', () => {
+        try { localStorage.setItem(CHIME_ENABLED_KEY, chimeToggle.checked ? 'true' : 'false'); } catch (_) { /* 無視 */ }
+        if (!chimeToggle.checked) MUSIC_MANAGER2.stop();
+    });
+}
+
+function playChime() {
+    if (!loadChimeEnabled()) return;
+    MUSIC_MANAGER2.play();
+}
+
 // タイマーのスタート
 function startWorkingTimer() {
 
@@ -1660,7 +1678,7 @@ function startWorkingTimer() {
 
     // 音源は source manager に任せる (旧 source と異なれば自動で停止 + 新 source 開始)
     setActiveSource('work');
-    MUSIC_MANAGER2.play();
+    playChime();
     acquireWakeLock();
 
 }
@@ -1671,7 +1689,7 @@ function startBreakingTimer() {
     startCountdown();
 
     setActiveSource('break');
-    MUSIC_MANAGER2.play();
+    playChime();
     acquireWakeLock();
 
 }
