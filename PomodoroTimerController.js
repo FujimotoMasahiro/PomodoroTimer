@@ -586,11 +586,8 @@ function renderLocalFileList() {
     if (!localFileListContainer) return;
     localFileListContainer.innerHTML = '';
 
+    // 空のときは何も出さない (「ファイルを追加」ボタンだけで伝わるため, #48)
     if (localItems.length === 0) {
-        const p = document.createElement('p');
-        p.className = 'text-muted small mb-0';
-        p.textContent = 'まだファイルがありません。「ファイルを追加」から選んでください。';
-        localFileListContainer.appendChild(p);
         updateLocalNowPlayingLabel();
         return;
     }
@@ -647,7 +644,7 @@ function renderLocalFileList() {
 
 function updateLocalNowPlayingLabel() {
     if (localItems.length === 0) {
-        // 一覧側に「まだファイルがありません」が出るので、ここは空にして重複させない
+        // 空のときは「ファイルを追加」ボタンだけで伝わるので、案内文は出さない (#48)
         setLocalNowPlaying('');
         return;
     }
@@ -980,12 +977,13 @@ function updateActiveSourceDisplay() {
 const localManager = document.getElementById('local-manager');
 const localMainSlot = document.getElementById('local-main-slot');
 const localSettingsSlot = document.getElementById('local-settings-slot');
-const localManagerMovedNote = document.getElementById('local-manager-moved-note');
+const localSettingsSection = document.getElementById('local-settings');
 function placeLocalManager(inMain) {
     if (!localManager || !localMainSlot || !localSettingsSlot) return;
     const target = inMain ? localMainSlot : localSettingsSlot;
     if (localManager.parentElement !== target) target.appendChild(localManager);
-    if (localManagerMovedNote) localManagerMovedNote.style.display = inMain ? '' : 'none';
+    // メイン列にあるときは設定パネルのローカル欄ごと隠す (見出しだけ残っても意味がないため, #48)
+    if (localSettingsSection) localSettingsSection.classList.toggle('local-in-main', inMain);
 }
 
 // 選んでいる音源に関係する設定だけを見せる。

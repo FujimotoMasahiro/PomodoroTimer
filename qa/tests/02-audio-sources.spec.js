@@ -142,9 +142,11 @@ test.describe('音源: 選択に応じた設定項目の出し分け', () => {
     await expect(local(page)).toBeHidden();
   });
 
+  // 今流している音源がローカルのときは管理 UI がメイン列へ移り、設定側の欄は出ない (#48)。
+  // 設定側に出るのは「今は流していない方のフェーズ」で選んだときなので、休憩中で確かめる。
   test('ローカルファイルを選ぶとローカルの設定だけ出る', async ({ page }) => {
     await gotoApp(page);
-    await page.selectOption('#work-source', 'local');
+    await page.selectOption('#break-source', 'local');
     await expect(local(page)).toBeVisible();
     await expect(voicy(page)).toBeHidden();
     await expect(youtube(page)).toBeHidden();
@@ -160,12 +162,12 @@ test.describe('音源: 選択に応じた設定項目の出し分け', () => {
 
   test('リロードしても選択に応じた出し分けが復元される', async ({ page }) => {
     await gotoApp(page);
-    await page.selectOption('#work-source', 'local');
+    await page.selectOption('#break-source', 'local');
     await expect(local(page)).toBeVisible();
 
     await page.reload();
     await expect(page.locator('#timer')).toHaveText(/^\d{2}:\d{2}$/);
-    await expect(page.locator('#work-source')).toHaveValue('local');
+    await expect(page.locator('#break-source')).toHaveValue('local');
     await expect(local(page)).toBeVisible();
     await expect(voicy(page)).toBeHidden();
     await expect(youtube(page)).toBeHidden();
