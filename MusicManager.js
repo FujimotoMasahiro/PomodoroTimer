@@ -373,6 +373,48 @@ export class YouTubeManager {
             this._pipOpening = false;
             return false;
         }
+        return this._buildPip(pipWindow, opts);
+    }
+
+    // ワイプに出せる状態か (メインのプレイヤーで動画を読み込み済み)。
+    canShowPip() {
+        return YouTubeManager.isPipSupported() && !!this.player && !!this.currentVideoId;
+    }
+
+    /**
+     * 既に開いている小窓 (タイマーのワイプなど) を引き取って YouTube のワイプにする。
+     * requestWindow を呼ばないので、ユーザー操作がなくても切り替えられる。成功したら true。
+     */
+    async adoptPip(pipWindow, opts = {}) {
+        if (!pipWindow || this._pipWindow || this._pipOpening) return false;
+        if (!this.canShowPip()) return false;
+        this._pipOpening = true;
+        try {
+            pipWindow.document.head.replaceChildren();
+            pipWindow.document.body.replaceChildren();
+        } catch (_) { /* 閉じかけの窓などは _buildPip 側で失敗扱い */ }
+        return this._buildPip(pipWindow, opts);
+    }
+
+    /**
+     * YouTube のワイプをやめ、小窓は閉じずに中身を空にして返す
+     * (休憩などで YouTube を止めたとき、同じ小窓をタイマー表示に使い回すため)。
+     * @returns {{window: Window, auto: boolean} | null}
+     */
+    releasePip() {
+        const w = this._pipWindow;
+        if (!w) return null;
+        const auto = this._pipAutoOpened;
+        this._onPipClosed(w);
+        try {
+            w.document.head.replaceChildren();
+            w.document.body.replaceChildren();
+        } catch (_) { /* 無視 */ }
+        return { window: w, auto };
+    }
+
+    // 小窓の中に YouTube (pip.html) を組み立てる。呼ぶ前に _pipOpening = true にしておく。
+    async _buildPip(pipWindow, opts = {}) {
         this._pipWindow = pipWindow;
         this._pipAutoOpened = !!opts.auto;
 

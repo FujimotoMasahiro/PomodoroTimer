@@ -5,66 +5,10 @@
 //  - IFrame API の読み込み中に切り替えても、読み込み後に YouTube が鳴り出さない
 // 実 YouTube は使えないため iframe_api をフェイクに差し替える。
 import { test, expect, gotoApp, audioState } from './fixtures.js';
+import { FAKE_IFRAME_API, stubDocumentPip } from './fake-youtube.js';
 
 const ID_A = 'aaaaaaaaaaa';
 const URL_A = `https://www.youtube.com/watch?v=${ID_A}`;
-
-// フェイク IFrame API。top.__ytApiHold = true の間は onYouTubeIframeAPIReady を呼ばず、
-// top.__ytApiRelease() で呼ぶ (読み込みが遅い状況の再現用)。
-const FAKE_IFRAME_API = `
-(function () {
-  var top = window.top;
-  top.__ytPlayers = top.__ytPlayers || [];
-  function Player(el, opts) {
-    this.opts = opts || {};
-    this.inPip = window !== top;
-    this.videoId = this.opts.videoId || null;
-    this.state = -1; this.calls = []; this.t = 0; this.muted = false;
-    top.__ytPlayers.push(this);
-    var self = this;
-    setTimeout(function () { var ev = self.opts.events || {}; ev.onReady && ev.onReady({ target: self }); }, 0);
-  }
-  Player.prototype._set = function (s) { this.state = s; var ev = this.opts.events || {}; ev.onStateChange && ev.onStateChange({ data: s, target: this }); };
-  Player.prototype.playVideo = function () { this.calls.push('play'); this._set(1); };
-  Player.prototype.pauseVideo = function () { this.calls.push('pause'); this._set(2); };
-  Player.prototype.loadVideoById = function (a) { var o = typeof a === 'object' ? a : { videoId: a }; this.videoId = o.videoId; this._set(1); };
-  Player.prototype.cueVideoById = function (a) { var o = typeof a === 'object' ? a : { videoId: a }; this.videoId = o.videoId; this._set(5); };
-  Player.prototype.getCurrentTime = function () { return this.t; };
-  Player.prototype.seekTo = function (t) { this.t = t; };
-  Player.prototype.getPlaybackRate = function () { return 1; };
-  Player.prototype.setPlaybackRate = function () {};
-  Player.prototype.getAvailablePlaybackRates = function () { return [1]; };
-  Player.prototype.getVideoData = function () { return { video_id: this.videoId }; };
-  Player.prototype.getPlayerState = function () { return this.state; };
-  Player.prototype.getDuration = function () { return 300; };
-  Player.prototype.getVolume = function () { return 100; };
-  Player.prototype.setVolume = function () {};
-  Player.prototype.isMuted = function () { return this.muted; };
-  Player.prototype.mute = function () { this.muted = true; };
-  Player.prototype.destroy = function () {};
-  window.YT = { Player: Player, PlayerState: { ENDED: 0, PLAYING: 1, PAUSED: 2 } };
-  var ready = function () { window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIReady(); };
-  if (window === top && top.__ytApiHold) top.__ytApiRelease = ready;
-  else setTimeout(ready, 0);
-})();
-`;
-
-function stubDocumentPip() {
-  const stub = {
-    window: null,
-    async requestWindow() {
-      const f = document.createElement('iframe');
-      f.id = '__fake-pip';
-      f.style.cssText = 'position:fixed;right:0;bottom:0;width:320px;height:180px;z-index:99999';
-      document.body.appendChild(f);
-      const w = f.contentWindow;
-      w.close = () => { try { w.dispatchEvent(new Event('pagehide')); } catch (_) {} f.remove(); };
-      this.window = w;
-      return w;
-    },
-  };
-  Object.defineProperty(window, 'documentPictureInPicture', { configurable: true, value: stub });
-}
 
 async function openWithYouTube(page, { hold = false } = {}) {
   await page.addInitScript(stubDocumentPip);
@@ -108,15 +52,17 @@ test.describe('音源プルダウンの切り替え (#38)', () => {
     expect((await audioState(page, 'audioPlayer')).paused).toBe(true);
   });
 
-  test('YouTube から外すとワイプ (小窓) も閉じる', async ({ page }) => {
+  test('YouTube から外すと、動画のワイプはタイマーだけの表示になる (#42)', async ({ page }) => {
     await startYouTube(page);
     await page.click('#yt-pip-btn');
     await expect(page.locator('#__fake-pip')).toHaveCount(1);
     await expect(page.locator('#yt-pip-btn')).toHaveText('ワイプを閉じる');
     await page.selectOption('#work-source', 'bgm');
-    await expect(page.locator('#__fake-pip')).toHaveCount(0);
     await expect.poll(async () => (await mainYt(page)).state).toBe(2);
     await expect(page.locator('#yt-pip-btn')).toHaveText('ワイプで表示');
+    const pip = page.frameLocator('#__fake-pip');
+    await expect(pip.locator('iframe')).toHaveCount(0);
+    await expect(pip.locator('#pt-pip-timer')).toHaveClass(/pt-full/);
   });
 
   test('再生中に BGM → YouTube: BGM が止まり YouTube が鳴る', async ({ page }) => {
