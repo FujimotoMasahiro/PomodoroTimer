@@ -991,9 +991,8 @@ function onSourceSettingChange() {
     // 再生中なら旧音源を止めて新しい音源へすぐ切り替える (#38)。
     // 一時停止中・待機中は鳴らさず、次の再生時に新しい音源で始まる。
     refreshActiveSourceIfPlaying();
-    // 今のフェーズの音源から YouTube を外したら、ワイプ (小窓) も閉じる。
-    // (フェーズ切替で休憩に入っただけの場合は、作業に戻ったとき続きを映すので閉じない)
-    if (sourceKind(sourceKeyFor(currentPhase())) !== 'youtube') YOUTUBE_MANAGER.closePip();
+    // 今のフェーズの音源から YouTube を外したら、動画のワイプはタイマーだけの表示にする (#42)
+    if (sourceKind(sourceKeyFor(currentPhase())) !== 'youtube') swapYouTubePipToTimer();
 }
 
 updateSourceSettingVisibility();
@@ -1096,17 +1095,31 @@ function setActiveSource(phase) {
     // 既に再生中なら no-op / 状態維持なので連続再生時の音飛びはなく、
     // 一時停止後の restart や iframe 破棄後の復帰でも確実に再開できる。
     startSource(nextKey);
+    syncPipWithSource(nextKey);
 }
 
 // 一時停止: currentSourceKey は維持し、音だけ止める
 function pauseAllSources() {
     if (currentSourceKey) stopSource(currentSourceKey);
+    swapYouTubePipToTimer();
 }
 
 // リセット: 音を止めて currentSourceKey もクリア
 function resetSources() {
     if (currentSourceKey) stopSource(currentSourceKey);
     currentSourceKey = null;
+    swapYouTubePipToTimer();
+}
+
+// ワイプの中身を、いま鳴らしている音源に合わせる (#42)。
+// YouTube を再生していない間 (休憩で BGM に変わった・一時停止・リセット・音源切替) は
+// 動画のワイプは要らないので、同じ小窓をタイマーだけの表示に切り替える。
+// YouTube の再生に戻ったら、その小窓を動画のワイプに戻す。
+// (小窓を新しく開くにはユーザー操作が要るため、閉じずに中身だけ差し替える)
+function syncPipWithSource(key) {
+    const youtubePlaying = sourceKind(key) === 'youtube' && getActiveYouTubeUrls().length > 0;
+    if (youtubePlaying) swapTimerPipToYouTube();
+    else swapYouTubePipToTimer();
 }
 
 // 現在のフェーズを判定 ('work' / 'break')
@@ -1153,6 +1166,7 @@ function refreshActiveSourceIfPlaying() {
     }
     currentSourceKey = nextKey;
     startSource(nextKey);
+    syncPipWithSource(nextKey);
 }
 
 // 連続入力時にリロードが連発しないよう軽い debounce を入れる
@@ -1269,6 +1283,8 @@ if (YouTubeManager.isPipSupported()) {
 var timerPipWindow = null;
 var timerPipAutoOpened = false;
 var timerPipOpening = false;
+// タイマーのワイプが、YouTube のワイプから切り替えたものか (YouTube に戻ったら動画に戻す)
+var timerPipFromYouTube = false;
 var TIMER_PIP_AUTO_KEY = 'pomodoro_timer_pip_auto';
 
 var TIMER_PIP_CSS = `
@@ -1422,7 +1438,36 @@ function onTimerPipClosed(w) {
     if (!w || timerPipWindow !== w) return;
     timerPipWindow = null;
     timerPipAutoOpened = false;
+    timerPipFromYouTube = false;
     updateTimerPipButton();
+}
+
+// YouTube のワイプを、同じ小窓のままタイマーだけの表示に切り替える (#42)
+function swapYouTubePipToTimer() {
+    if (!YOUTUBE_MANAGER.isPipOpen()) return;
+    const r = YOUTUBE_MANAGER.releasePip();
+    if (!r) return;
+    if (timerPipWindow) { try { r.window.close(); } catch (_) {} return; }
+    timerPipWindow = r.window;
+    timerPipAutoOpened = r.auto;
+    timerPipFromYouTube = true;
+    mountTimerPip(r.window.document, 'full');
+    r.window.addEventListener('pagehide', () => onTimerPipClosed(r.window), { once: true });
+    renderTimerPips();
+    updateTimerPipButton();
+}
+
+// YouTube のワイプから切り替えたタイマーのワイプを、動画のワイプに戻す (#42)
+function swapTimerPipToYouTube() {
+    if (!timerPipWindow || !timerPipFromYouTube) return;
+    if (!YOUTUBE_MANAGER.canShowPip() || YOUTUBE_MANAGER.isPipOpen()) return;
+    const w = timerPipWindow;
+    const auto = timerPipAutoOpened;
+    timerPipWindow = null;
+    timerPipAutoOpened = false;
+    timerPipFromYouTube = false;
+    updateTimerPipButton();
+    YOUTUBE_MANAGER.adoptPip(w, { auto });
 }
 
 if ('documentPictureInPicture' in window) {

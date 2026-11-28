@@ -117,7 +117,8 @@ async function setupYouTubePlaying(page) {
 }
 
 const pipPlayer = (page) => page.evaluate(() => {
-  const p = (window.__ytPlayers || []).find((x) => x.inPip);
+  // 小窓のプレイヤーは作り直されることがある (一時停止中はタイマー表示になる #42) ので最新のもの
+  const p = (window.__ytPlayers || []).filter((x) => x.inPip).pop();
   return p ? { videoId: p.videoId, t: p.t, state: p.state, rate: p.rate, start: p.opts.playerVars.start, calls: p.calls } : null;
 });
 const mainPlayer = (page) => page.evaluate(() => {
@@ -173,12 +174,14 @@ test.describe('YouTube ワイプ表示 (Document PiP)', () => {
     await page.click('#yt-pip-btn');
     await expect.poll(async () => (await pipPlayer(page))?.state).toBe(1);
 
-    // タイマーの一時停止 → メインが止まり、小窓も止まる
+    // タイマーの一時停止 → メインが止まり、小窓はタイマーだけの表示になる (#42)
     await page.click('#pause-btn');
     await expect.poll(async () => (await mainPlayer(page)).state).toBe(2);
-    await expect.poll(async () => (await pipPlayer(page)).state).toBe(2);
+    await expect(page.frameLocator('#__fake-pip').locator('iframe')).toHaveCount(0);
+    // 再開 → 小窓は動画に戻り、メインと同じ位置から再生する
     await page.click('#restart-btn');
-    await expect.poll(async () => (await pipPlayer(page)).state).toBe(1);
+    await expect(page.frameLocator('#__fake-pip').locator('iframe')).toHaveCount(1);
+    await expect.poll(async () => (await pipPlayer(page))?.state).toBe(1);
 
     // メインが大きく先へ進んだ (ずれ > 2 秒) → 小窓が seek して合わせる
     // (seek 後の読み込み時間を見込んで少し先へ飛ばすので 120 〜 123 秒)
@@ -194,7 +197,7 @@ test.describe('YouTube ワイプ表示 (Document PiP)', () => {
 
     // 小窓側の終了イベントはキューを動かさない (再生の主体はメイン)
     const before = (await mainPlayer(page)).calls.length;
-    await page.evaluate(() => window.__ytPlayers.find((x) => x.inPip)._set(0));
+    await page.evaluate(() => window.__ytPlayers.filter((x) => x.inPip).pop()._set(0));
     await page.waitForTimeout(300);
     expect((await mainPlayer(page)).videoId).toBe(ID_B);
     expect((await mainPlayer(page)).calls.length).toBe(before);
