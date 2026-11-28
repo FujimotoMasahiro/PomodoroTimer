@@ -35,7 +35,7 @@ spec 対応表:
 | 変更した場所 | 回す spec |
 | --- | --- |
 | タイマーの状態機械・ボタン | `01-timer-buttons` / `04-timer-drift` |
-| 音源切替・BGM | `02-audio-sources` / `10-bgm-playback-rate-lock` |
+| 音源切替・BGM | `02-audio-sources` / `10-bgm-playback-rate-lock` / `22-source-switch`（再生中の音源プルダウン切替） |
 | YouTube 再生リスト・モード | `03-youtube-queue` / `05-youtube-mode-progress` |
 | YouTube のワイプ表示 (PiP)・`pip.html` | `15-youtube-pip`（再生キューも触るなら `03-youtube-queue` / `05-youtube-mode-progress`） |
 | ローカルファイル再生・一覧 | `13-local-media`（音源切替も触るなら `02-audio-sources`） |

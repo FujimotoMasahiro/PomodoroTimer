@@ -315,6 +315,9 @@ export class YouTubeManager {
         this._pipClock = { main: null, pip: null }; // 再生位置の補間用 { t, wall }
         this._pipOpening = false;
         this._pipAutoOpened = false;
+        // 呼び出し側が「鳴らしたい」状態か。IFrame API の読み込み待ちの間に
+        // pause() された (音源切替・一時停止) 場合、読み込み後に再生を始めない (#38)。
+        this._wantPlaying = false;
     }
 
     // ---- ワイプ (Document Picture-in-Picture) ----------------------------------
@@ -683,6 +686,7 @@ export class YouTubeManager {
             return;
         }
         const newSignature = newIds.join(',');
+        this._wantPlaying = true;
 
         // 再生中の動画 ID が新しいキューにも含まれているなら、その位置に
         // index を寄せて動画を継続再生する (キュー編集中に頭出しさせない)。
@@ -701,6 +705,8 @@ export class YouTubeManager {
         this.currentIndex = targetIndex;
 
         await this.ensureApiLoaded();
+        // 読み込み待ちの間に pause() されていたら鳴らさない (#38)
+        if (!this._wantPlaying) return;
 
         if (!this.player) {
             // 初回生成。保存済み再生位置があれば start で途中から開始する
@@ -717,6 +723,8 @@ export class YouTubeManager {
                 playerVars: { rel: 0, modestbranding: 1, playsinline: 1, start: startSeconds },
                 events: {
                     onReady: (e) => {
+                        // 準備中に音源切替・一時停止されていたら再生しない (#38)
+                        if (!this._wantPlaying) return;
                         if (e && e.target && typeof e.target.playVideo === 'function') {
                             e.target.playVideo();
                         }
@@ -789,6 +797,7 @@ export class YouTubeManager {
     }
 
     pause() {
+        this._wantPlaying = false;
         if (this.player && typeof this.player.pauseVideo === 'function') {
             this.player.pauseVideo();
         }
@@ -949,6 +958,8 @@ export class LocalMediaManager {
     }
 
     pause() {
+        // 読み込み中の play() があれば、その結果を捨てて鳴らさない (#38)
+        this._loadSeq++;
         const el = this._activeEl();
         if (el) { try { el.pause(); } catch (_) { /* 無視 */ } }
     }
