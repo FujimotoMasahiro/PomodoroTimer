@@ -45,6 +45,8 @@ const YOUTUBE_MANAGER = new YouTubeManager(
             markYouTubeVideoWatched(videoId, durationSeconds);
         },
         onPipChange: (open) => updateYouTubePipButton(open),
+        // YouTube のワイプにもタイマー (残り時間) を重ねて出す
+        onPipWindow: (w) => { mountTimerPip(w.document, 'overlay'); renderTimerPips(); },
     }
 );
 
@@ -1226,9 +1228,209 @@ if (YouTubeManager.isPipSupported()) {
         if ('mediaSession' in navigator) {
             navigator.mediaSession.setActionHandler('enterpictureinpicture', () => {
                 if (YOUTUBE_MANAGER.isPlaying()) YOUTUBE_MANAGER.openPip({ auto: true });
+                else if (shouldAutoOpenTimerPip()) openTimerPip({ auto: true });
             });
         }
     } catch (_) { /* 未対応ブラウザでは登録できないので無視 */ }
+}
+
+
+// ----------------------------------------------------------------------------
+// タイマーのワイプ表示 (Document Picture-in-Picture)
+// 別のタブ・アプリで作業していても、残り時間を最前面の小窓に大きく出す。
+// - 「タイマーをワイプで表示」ボタン: 押しておけばタブを切り替えても残る。
+// - 「タブを切り替えたら自動で表示」: タイマーが動いている間にタブを離れると
+//   自動で開き、タブに戻ると閉じる (YouTube のワイプと同じ。ブラウザの制約で
+//   直前にページ内を操作していた場合だけ開ける)。
+// - YouTube のワイプを開いている間は、動画の左上に残り時間を重ねて出す
+//   (小窓はページごとに 1 つしか開けないため)。
+// この節の関数はモジュール読み込みの途中から呼ばれる (updateRingAndTitle 経由) ので、
+// 状態は var で持つ (const / let だと TDZ で落ちる)。
+// ----------------------------------------------------------------------------
+var timerPipWindow = null;
+var timerPipAutoOpened = false;
+var timerPipOpening = false;
+var TIMER_PIP_AUTO_KEY = 'pomodoro_timer_pip_auto';
+
+var TIMER_PIP_CSS = `
+html, body { margin: 0; height: 100%; }
+#pt-pip-timer {
+  --ph: #1b2230;
+  font-family: "Inter", "Helvetica Neue", "Hiragino Sans", "Yu Gothic UI", Meiryo, Arial, sans-serif;
+  color: #fff; background: var(--ph); box-sizing: border-box;
+}
+#pt-pip-timer[data-phase="work"] { --ph: #c8401f; }
+#pt-pip-timer[data-phase="break"] { --ph: #1a7d52; }
+#pt-pip-timer[data-phase="pause"] { --ph: #9a6512; }
+#pt-pip-timer .pt-st { font-weight: 600; letter-spacing: .04em; opacity: .92; }
+#pt-pip-timer .pt-tm { font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+#pt-pip-timer .pt-bar { background: rgba(255,255,255,.28); border-radius: 999px; overflow: hidden; }
+#pt-pip-timer .pt-bar i { display: block; height: 100%; background: #fff; transition: width 1s linear; }
+/* タイマー専用の小窓: 全面を状態色にして、残り時間を窓いっぱいに出す */
+#pt-pip-timer.pt-full {
+  height: 100%; display: grid; place-content: center; justify-items: center;
+  gap: 3vh; padding: 4vh 5vw; text-align: center; user-select: none;
+}
+#pt-pip-timer.pt-full .pt-st { font-size: max(13px, 9vh); }
+#pt-pip-timer.pt-full .pt-tm { font-size: min(46vh, 29vw); }
+#pt-pip-timer.pt-full .pt-bar { width: 70vw; height: max(4px, 2.6vh); }
+#pt-pip-timer.pt-full .pt-act {
+  font: inherit; font-weight: 600; font-size: max(12px, 7vh); color: var(--ph); background: #fff;
+  border: 0; border-radius: 999px; padding: .3em 1.3em; cursor: pointer;
+}
+#pt-pip-timer.pt-full .pt-act:hover { opacity: .9; }
+#pt-pip-timer.pt-full .pt-act[hidden] { display: none; }
+/* YouTube のワイプに重ねる表示: 左上の小さな札 (クリックは動画側と同じく受け付けない) */
+#pt-pip-timer.pt-overlay {
+  position: fixed; left: 8px; top: 8px; z-index: 2; pointer-events: none;
+  display: flex; align-items: baseline; gap: .45em; padding: .25em .6em; border-radius: 10px;
+  font-size: clamp(15px, 8vmin, 44px); background: color-mix(in srgb, var(--ph) 88%, transparent);
+  box-shadow: 0 2px 8px rgba(0,0,0,.35);
+}
+#pt-pip-timer.pt-overlay .pt-st { font-size: .5em; }
+#pt-pip-timer.pt-overlay .pt-bar, #pt-pip-timer.pt-overlay .pt-act { display: none; }
+#pt-pip-timer.pt-overlay[data-phase="idle"] { display: none; }
+`;
+
+// 小窓の document にタイマー表示を作る。mode: 'full' (タイマー専用) / 'overlay' (YouTube に重ねる)
+function mountTimerPip(doc, mode) {
+    if (!doc || doc.getElementById('pt-pip-timer')) return;
+    const style = doc.createElement('style');
+    style.textContent = TIMER_PIP_CSS;
+    doc.head.appendChild(style);
+    const root = doc.createElement('div');
+    root.id = 'pt-pip-timer';
+    root.className = mode === 'overlay' ? 'pt-overlay' : 'pt-full';
+    root.innerHTML = '<div class="pt-st"></div><div class="pt-tm"></div>'
+        + '<div class="pt-bar"><i></i></div><button type="button" class="pt-act" hidden></button>';
+    doc.body.appendChild(root);
+    root.querySelector('.pt-act').addEventListener('click', () => {
+        const target = visibleMainTimerButton();
+        if (target) target.click();
+    });
+}
+
+// いま押せる開始 / 一時停止 / 再開ボタン (Space キーと同じ選び方)
+function visibleMainTimerButton() {
+    return [startButton, pauseButton, restartButton].find((b) => b && b.style.display !== 'none') || null;
+}
+
+function renderTimerPips() {
+    const docs = [];
+    if (timerPipWindow) docs.push(timerPipWindow.document);
+    try {
+        const yw = YOUTUBE_MANAGER.getPipWindow();
+        if (yw) docs.push(yw.document);
+    } catch (_) { /* 読み込み途中 (YOUTUBE_MANAGER 未定義) */ }
+    if (!docs.length) return;
+    let phase = 'idle', statusText = '', timeText = '', ratio = 1, action = null;
+    try {
+        phase = phaseOf(status);
+        statusText = statusElement.textContent;
+        timeText = timerElement.textContent;
+        const total = phaseTotalSeconds(status);
+        ratio = total > 0 ? Math.min(1, Math.max(0, time / total)) : 1;
+        action = visibleMainTimerButton();
+    } catch (_) { return; }
+    for (const doc of docs) {
+        const root = doc && doc.getElementById('pt-pip-timer');
+        if (!root) continue;
+        root.dataset.phase = phase;
+        root.querySelector('.pt-st').textContent = statusText;
+        root.querySelector('.pt-tm').textContent = timeText;
+        root.querySelector('.pt-bar i').style.width = `${(ratio * 100).toFixed(2)}%`;
+        const act = root.querySelector('.pt-act');
+        act.hidden = !action;
+        if (action) act.textContent = action.textContent.trim();
+        doc.title = phase === 'idle' ? 'ポモドーロタイマー' : `${timeText} ${statusText}`;
+    }
+}
+
+function isTimerRunning() {
+    const p = phaseOf(status);
+    return p === 'work' || p === 'break';
+}
+
+function timerPipAutoEnabled() {
+    const el = document.getElementById('timer-pip-auto');
+    return !el || el.checked;
+}
+
+function shouldAutoOpenTimerPip() {
+    return timerPipAutoEnabled() && isTimerRunning() && !timerPipWindow && !YOUTUBE_MANAGER.isPipOpen();
+}
+
+function updateTimerPipButton() {
+    const btn = document.getElementById('timer-pip-btn');
+    if (!btn) return;
+    const open = !!timerPipWindow;
+    btn.textContent = open ? 'ワイプを閉じる' : 'タイマーをワイプで表示';
+    btn.classList.toggle('btn-secondary', open);
+    btn.classList.toggle('btn-outline-secondary', !open);
+}
+
+async function openTimerPip(opts = {}) {
+    if (timerPipWindow || timerPipOpening) return !!timerPipWindow;
+    if (!('documentPictureInPicture' in window)) return false;
+    timerPipOpening = true;
+    let w;
+    try {
+        // requestWindow はユーザー操作の直後にしか成功しないので、await より前に呼ぶ。
+        // 開くと YouTube のワイプは (ページに 1 つまでなので) ブラウザが閉じる。
+        w = await window.documentPictureInPicture.requestWindow({ width: 300, height: 170 });
+    } catch (_) {
+        return false;
+    } finally {
+        timerPipOpening = false;
+    }
+    timerPipWindow = w;
+    timerPipAutoOpened = !!opts.auto;
+    mountTimerPip(w.document, 'full');
+    w.addEventListener('pagehide', () => onTimerPipClosed(w), { once: true });
+    renderTimerPips();
+    updateTimerPipButton();
+    return true;
+}
+
+function closeTimerPip() {
+    const w = timerPipWindow;
+    if (!w) return;
+    try { w.close(); } catch (_) {}
+    onTimerPipClosed(w); // pagehide が来ない環境向け (二重実行は無視)
+}
+
+function onTimerPipClosed(w) {
+    if (!w || timerPipWindow !== w) return;
+    timerPipWindow = null;
+    timerPipAutoOpened = false;
+    updateTimerPipButton();
+}
+
+if ('documentPictureInPicture' in window) {
+    const row = document.getElementById('timer-pip-row');
+    if (row) row.style.removeProperty('display');
+    const btn = document.getElementById('timer-pip-btn');
+    if (btn) btn.addEventListener('click', () => {
+        if (timerPipWindow) closeTimerPip();
+        else openTimerPip();
+    });
+    const auto = document.getElementById('timer-pip-auto');
+    if (auto) {
+        try { auto.checked = localStorage.getItem(TIMER_PIP_AUTO_KEY) !== '0'; } catch (_) {}
+        auto.addEventListener('change', () => {
+            try { localStorage.setItem(TIMER_PIP_AUTO_KEY, auto.checked ? '1' : '0'); } catch (_) {}
+        });
+    }
+    // タブを離れたら自動で開き、戻ったら (自動で開いたものだけ) 閉じる。
+    // YouTube を再生中なら YouTube のワイプ (残り時間を重ねて表示) の方を優先する。
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') {
+            const ytWillOpen = YouTubeManager.isPipSupported() && YOUTUBE_MANAGER.isPlaying();
+            if (!ytWillOpen && shouldAutoOpenTimerPip()) openTimerPip({ auto: true });
+        } else if (timerPipWindow && timerPipAutoOpened) {
+            closeTimerPip();
+        }
+    });
 }
 
 
@@ -1845,6 +2047,7 @@ function phaseTotalSeconds(st) {
 }
 
 function updateRingAndTitle(remaining) {
+    renderTimerPips();
     const total = phaseTotalSeconds(status);
     const ring = ringProgressEl();
     if (ring) {
