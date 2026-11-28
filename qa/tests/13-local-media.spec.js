@@ -84,10 +84,14 @@ test.describe('ローカルファイル: 設定 UI', () => {
     await expect(page.locator('#active-source-label')).toHaveText('ローカルファイル');
   });
 
-  test('ファイルが無いうちは案内文が出る', async ({ page }) => {
+  // 説明文は出さない (#48)。空のときは一覧も空で、「ファイルを追加」ボタンだけが見える。
+  test('ファイルが無いうちは一覧が空で、説明文は出ない', async ({ page }) => {
     await gotoApp(page);
     await page.selectOption('#work-source', 'local');
-    await expect(page.locator('#local-file-list')).toContainText('まだファイルがありません');
+    await expect(page.locator('#local-add-btn')).toBeVisible();
+    await expect(rows(page)).toHaveCount(0);
+    await expect(page.locator('#local-file-list')).toHaveText('');
+    await expect(page.locator('#localWrapper')).not.toContainText('ロケットえんぴつ式');
   });
 });
 
@@ -109,26 +113,25 @@ test.describe('ローカルファイル: 管理 UI の置き場所', () => {
     await expect(page.locator(inMainCard)).toHaveCount(1);
     await expect(page.locator('#local-add-btn')).toBeVisible();
     await expect(page.locator('#local-clear-btn')).toBeVisible();
-    await expect(page.locator('#local-file-list')).toBeVisible();
-    await expect(page.locator('#local-file-list')).toContainText('まだファイルがありません');
+    await expect(rows(page)).toHaveCount(0);
 
     await page.locator('#local-file-input').setInputFiles([AUDIO_FILE, VIDEO_FILE]);
     await expect(page.locator(`${inMainCard} .local-file-row`)).toHaveCount(2);
     await expect(page.locator('#local-now-playing')).toContainText('track-a.mp3');
   });
 
-  test('設定パネル側は案内だけになる', async ({ page }) => {
+  test('メイン列にある間は、設定パネルのローカル欄ごと出さない', async ({ page }) => {
     await gotoApp(page);
     await page.selectOption('#work-source', 'local');
     await expect(page.locator(inSettings)).toHaveCount(0);
-    await expect(page.locator('#local-manager-moved-note')).toBeVisible();
+    await expect(page.locator('#local-settings')).toBeHidden();
   });
 
   test('休憩中だけローカルのときは設定パネル側で管理でき、休憩に入るとメイン列へ移る', async ({ page }) => {
     await gotoApp(page);
     await page.selectOption('#break-source', 'local');
     await expect(page.locator(inSettings)).toHaveCount(1);
-    await expect(page.locator('#local-manager-moved-note')).toBeHidden();
+    await expect(page.locator('#local-settings')).toBeVisible();
     await page.locator('#local-file-input').setInputFiles([AUDIO_FILE]);
     await expect(page.locator(`${inSettings} .local-file-row`)).toHaveCount(1);
 
@@ -182,7 +185,7 @@ test.describe('ローカルファイル: 一覧の管理', () => {
     await page.locator('#local-clear-btn').click();
 
     await expect(rows(page)).toHaveCount(0);
-    await expect(page.locator('#local-file-list')).toContainText('まだファイルがありません');
+    await expect(page.locator('#local-file-list')).toHaveText('');
   });
 
   test('ハンドルを保存できない経路では、その旨を伝える', async ({ page }) => {
