@@ -29,6 +29,7 @@ const FAKE_IFRAME_API = `
     this.state = -1;
     this.calls = [];
     this.volume = 100; this.muted = false;
+    this.rate = 1; this.rates = [];
     top.__ytPlayers.push(this);
     var self = this;
     setTimeout(function () { var ev = self.opts.events || {}; ev.onReady && ev.onReady({ target: self }); }, 0);
@@ -44,8 +45,21 @@ const FAKE_IFRAME_API = `
     var o = typeof a === 'object' ? a : { videoId: a };
     this.videoId = o.videoId; this.t = o.startSeconds || 0; this.calls.push('cue:' + o.videoId + '@' + Math.floor(this.t)); this._set(5);
   };
+  // top.__ytAdvance = true のときだけ、再生中は実時間 × 再生速度で位置が進む (#36 の追従テスト用)
+  Object.defineProperty(Player.prototype, 't', {
+    get: function () {
+      if (top.__ytAdvance && this.state === 1 && this._wall) return this._t + (Date.now() - this._wall) / 1000 * this.rate;
+      return this._t;
+    },
+    set: function (v) { this._t = v; this._wall = Date.now(); },
+  });
+  var origSet = Player.prototype._set;
+  Player.prototype._set = function (s) { this._t = this.t; this._wall = Date.now(); origSet.call(this, s); };
   Player.prototype.getCurrentTime = function () { return this.t; };
   Player.prototype.seekTo = function (t) { this.t = t; this.calls.push('seek:' + Math.floor(t)); };
+  Player.prototype.getPlaybackRate = function () { return this.rate; };
+  Player.prototype.setPlaybackRate = function (r) { this._t = this.t; this._wall = Date.now(); this.rate = r; this.calls.push('rate:' + r); };
+  Player.prototype.getAvailablePlaybackRates = function () { return this.rates.length ? this.rates : [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]; };
   Player.prototype.getVideoData = function () { return { video_id: this.videoId }; };
   Player.prototype.getPlayerState = function () { return this.state; };
   Player.prototype.getDuration = function () { return 300; };
@@ -104,7 +118,7 @@ async function setupYouTubePlaying(page) {
 
 const pipPlayer = (page) => page.evaluate(() => {
   const p = (window.__ytPlayers || []).find((x) => x.inPip);
-  return p ? { videoId: p.videoId, t: p.t, state: p.state, start: p.opts.playerVars.start, calls: p.calls } : null;
+  return p ? { videoId: p.videoId, t: p.t, state: p.state, rate: p.rate, start: p.opts.playerVars.start, calls: p.calls } : null;
 });
 const mainPlayer = (page) => page.evaluate(() => {
   const p = window.__ytPlayers[0];
@@ -166,9 +180,11 @@ test.describe('YouTube ワイプ表示 (Document PiP)', () => {
     await page.click('#restart-btn');
     await expect.poll(async () => (await pipPlayer(page)).state).toBe(1);
 
-    // メインが先へ進んだ (ずれ > 1.5 秒) → 小窓が seek して合わせる
+    // メインが大きく先へ進んだ (ずれ > 2 秒) → 小窓が seek して合わせる
+    // (seek 後の読み込み時間を見込んで少し先へ飛ばすので 120 〜 123 秒)
     await page.evaluate(() => { window.__ytPlayers[0].t = 120; });
-    await expect.poll(async () => (await pipPlayer(page)).t).toBe(120);
+    await expect.poll(async () => (await pipPlayer(page)).t).toBeGreaterThanOrEqual(120);
+    expect((await pipPlayer(page)).t).toBeLessThan(123);
 
     // メインで動画 A が終了 → メインが B へ進み、小窓も B を表示
     await page.evaluate(() => window.__ytPlayers[0]._set(0));
@@ -182,6 +198,38 @@ test.describe('YouTube ワイプ表示 (Document PiP)', () => {
     await page.waitForTimeout(300);
     expect((await mainPlayer(page)).videoId).toBe(ID_B);
     expect((await mainPlayer(page)).calls.length).toBe(before);
+  });
+
+  test('小さな遅れ (2 秒未満) も速度調整で追いつき、メインの再生速度にも合わせる (#36)', async ({ page }) => {
+    await setupYouTubePlaying(page);
+    await page.click('#yt-pip-btn');
+    await expect.poll(async () => (await pipPlayer(page))?.state).toBe(1);
+    // ここから両方とも実時間で進む
+    await page.evaluate(() => { window.__ytAdvance = true; window.__ytPlayers[0].t = 42; window.__ytPlayers.find((x) => x.inPip).t = 42; });
+    await page.waitForTimeout(500);
+
+    // 小窓が 1.2 秒遅れる (以前は 1.5 秒未満のずれは放置されていた)
+    await page.evaluate(() => { const p = window.__ytPlayers.find((x) => x.inPip); p.t = p.t - 1.2; });
+    const gap = () => page.evaluate(() => {
+      const m = window.__ytPlayers[0]; const p = window.__ytPlayers.find((x) => x.inPip);
+      return m.t - p.t;
+    });
+    // 速く再生して追いつく (seek はしない)
+    await expect.poll(async () => (await pipPlayer(page)).calls).toContain('rate:1.25');
+    await expect.poll(gap, { timeout: 10000 }).toBeLessThan(0.15);
+    await expect.poll(async () => (await pipPlayer(page)).rate, { timeout: 3000 }).toBe(1);
+    expect((await pipPlayer(page)).calls.filter((c) => c.startsWith('seek:'))).toEqual([]);
+
+    // 小窓が先行しすぎた → 遅く再生して戻る
+    await page.evaluate(() => { const p = window.__ytPlayers.find((x) => x.inPip); p.t = p.t + 0.8; });
+    await expect.poll(async () => (await pipPlayer(page)).calls).toContain('rate:0.75');
+    await expect.poll(gap, { timeout: 10000 }).toBeGreaterThan(-0.15);
+
+    // メインの再生速度を 1.5 倍に → 小窓も 1.5 倍 (追いつく間はその上下)
+    await page.evaluate(() => { window.__ytPlayers[0].setPlaybackRate(1.5); });
+    await expect.poll(async () => (await pipPlayer(page)).rate, { timeout: 10000 }).toBe(1.5);
+    await page.waitForTimeout(2000);
+    expect(Math.abs(await gap())).toBeLessThan(0.3);
   });
 
   test('タブ切替で自動表示した小窓はタブに戻ると閉じる / 操作なしで開けない場合は何もしない', async ({ page }) => {

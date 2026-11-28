@@ -302,8 +302,17 @@ export class YouTubeManager {
         this._pipWindow = null;
         this._pipPlayer = null;
         this._pipSyncTimer = null;
-        this._pipSyncIntervalMs = 1000;
-        this._pipMaxDriftSec = 1.5; // これ以上ずれたら小窓側を seek して合わせる
+        // 追従の調整値 (#36)。小窓側は「別のミュートのプレイヤー」なので、
+        // 小さなずれは再生速度を少し上げ下げして滑らかに追いつかせ、大きなずれだけ seek する。
+        this._pipSyncIntervalMs = 250;
+        this._pipSeekDriftSec = 2;      // これ以上ずれたら seek して合わせる
+        this._pipNudgeStartSec = 0.12;  // これ以上ずれたら速度調整を始める
+        this._pipNudgeStopSec = 0.05;   // ここまで縮んだら速度を元に戻す
+        this._pipSeekLeadSec = 0.6;     // seek 後の読み込み時間ぶん先へ飛ばす (実測で学習)
+        this._pipSeekAt = 0;            // 直前に seek / 読み込みした時刻 (ms)
+        this._pipSeekPending = false;   // seek 後、再生が再開したら着地のずれで lead を学習する
+        this._pipRateApplied = null;    // 小窓側に設定中の再生速度
+        this._pipClock = { main: null, pip: null }; // 再生位置の補間用 { t, wall }
         this._pipOpening = false;
         this._pipAutoOpened = false;
     }
@@ -407,18 +416,62 @@ export class YouTubeManager {
         return true;
     }
 
-    // メイン側プレイヤーの今の状態 (動画・位置・再生中か)。
+    // メイン側プレイヤーの今の状態 (動画・位置・再生中か・再生速度)。
     _mainSnapshot() {
-        const snap = { videoId: this.currentVideoId, time: 0, playing: false };
+        const snap = { videoId: this.currentVideoId, time: 0, playing: false, rate: 1 };
         const p = this.player;
         if (!p) return snap;
         try {
-            const t = p.getCurrentTime();
-            if (Number.isFinite(t) && t > 0) snap.time = t;
             const st = p.getPlayerState();
             snap.playing = (st === 1 || st === 3);
+            snap.rate = this._rateOf(p);
+            const t = this._estimateTime('main', p, st === 1, snap.rate);
+            if (Number.isFinite(t) && t > 0) snap.time = t;
         } catch (_) { /* API 未準備 */ }
         return snap;
+    }
+
+    _rateOf(p) {
+        try {
+            const r = typeof p.getPlaybackRate === 'function' ? Number(p.getPlaybackRate()) : 1;
+            return (Number.isFinite(r) && r > 0) ? r : 1;
+        } catch (_) { return 1; }
+    }
+
+    // IFrame API の getCurrentTime() はプレイヤーから定期的に届く値のキャッシュで、
+    // 数百 ms 単位でしか更新されない。値が変わった時刻を覚えておき、再生中は
+    // そこからの経過時間で補間した「今の位置」を返す (補間は最大 1 秒まで)。
+    _estimateTime(key, p, playing, rate) {
+        const t = p.getCurrentTime();
+        if (!Number.isFinite(t)) return t;
+        const now = Date.now();
+        const c = this._pipClock[key];
+        if (!c || c.t !== t || !playing) {
+            this._pipClock[key] = { t, wall: now };
+            return t;
+        }
+        const elapsed = Math.min(1, (now - c.wall) / 1000);
+        return t + elapsed * rate;
+    }
+
+    _setPipRate(pip, rate) {
+        if (this._pipRateApplied === rate) return;
+        if (typeof pip.setPlaybackRate !== 'function') return;
+        try { pip.setPlaybackRate(rate); this._pipRateApplied = rate; } catch (_) {}
+    }
+
+    // 速度調整に使う倍率。YouTube が受け付ける速度 (getAvailablePlaybackRates) の中から
+    // 基準速度のすぐ上 / すぐ下を選ぶ。一覧が取れなければ 1.25 倍 / 0.75 倍相当。
+    _nudgeRate(pip, base, faster) {
+        let rates = null;
+        try { rates = typeof pip.getAvailablePlaybackRates === 'function' ? pip.getAvailablePlaybackRates() : null; } catch (_) {}
+        if (Array.isArray(rates) && rates.length) {
+            const sorted = rates.map(Number).filter((r) => Number.isFinite(r) && r > 0).sort((a, b) => a - b);
+            const pick = faster ? sorted.find((r) => r > base + 1e-6) : sorted.slice().reverse().find((r) => r < base - 1e-6);
+            if (pick) return pick;
+            return base;
+        }
+        return faster ? base + 0.25 : Math.max(0.25, base - 0.25);
     }
 
     // 小窓側をメイン側に合わせる: 動画の差し替え・再生/一時停止・位置ずれの補正。
@@ -436,19 +489,57 @@ export class YouTubeManager {
             } catch (_) {}
             if (pipVideoId && pipVideoId !== m.videoId) {
                 // メイン側が次の動画へ進んだ
-                if (m.playing) pip.loadVideoById({ videoId: m.videoId, startSeconds: m.time });
+                const lead = m.playing ? this._pipSeekLeadSec : 0;
+                if (m.playing) pip.loadVideoById({ videoId: m.videoId, startSeconds: m.time + lead });
                 else pip.cueVideoById({ videoId: m.videoId, startSeconds: m.time });
+                this._pipSeekAt = Date.now();
+                this._pipSeekPending = false;
+                this._pipRateApplied = null;
+                this._pipClock.pip = null;
                 return;
             }
+            if (typeof pip.isMuted === 'function' && !pip.isMuted()) pip.mute();
             const st = pip.getPlayerState();
             const pipPlaying = (st === 1 || st === 3);
             if (m.playing && !pipPlaying) pip.playVideo();
             if (!m.playing && pipPlaying) pip.pauseVideo();
-            const pt = pip.getCurrentTime();
-            if (Number.isFinite(pt) && Math.abs(pt - m.time) > this._pipMaxDriftSec) {
-                pip.seekTo(m.time, true);
+
+            // 位置合わせは両方が実際に再生中 (PLAYING) のときだけ。
+            // バッファ中・一時停止中は大きなずれだけ seek で直す。
+            const mainState = this.player.getPlayerState();
+            const bothPlaying = m.playing && mainState === 1 && st === 1;
+            const pipRate = this._pipRateApplied || m.rate;
+            const pt = this._estimateTime('pip', pip, st === 1, pipRate);
+            if (!Number.isFinite(pt)) return;
+            const drift = m.time - pt; // 正: 小窓が遅れている
+            const sinceSeek = Date.now() - this._pipSeekAt;
+
+            if (this._pipSeekPending && bothPlaying && sinceSeek > 400) {
+                // seek 後の着地のずれから、次回の先読み量を学習する (0〜3 秒)
+                this._pipSeekPending = false;
+                if (Math.abs(drift) < this._pipSeekDriftSec) {
+                    this._pipSeekLeadSec = Math.min(3, Math.max(0, this._pipSeekLeadSec + drift * 0.7));
+                }
             }
-            if (typeof pip.isMuted === 'function' && !pip.isMuted()) pip.mute();
+
+            if (Math.abs(drift) > this._pipSeekDriftSec) {
+                if (sinceSeek < 1500) return; // 直前の seek の読み込み待ち
+                const lead = (m.playing && mainState === 1) ? this._pipSeekLeadSec : 0;
+                this._setPipRate(pip, m.rate);
+                pip.seekTo(m.time + lead, true);
+                this._pipSeekAt = Date.now();
+                this._pipSeekPending = lead > 0;
+                this._pipClock.pip = null;
+                return;
+            }
+            if (!bothPlaying) { this._setPipRate(pip, m.rate); return; }
+
+            const nudging = this._pipRateApplied !== null && Math.abs(this._pipRateApplied - m.rate) > 1e-6;
+            if (Math.abs(drift) > this._pipNudgeStartSec || (nudging && Math.abs(drift) > this._pipNudgeStopSec)) {
+                this._setPipRate(pip, this._nudgeRate(pip, m.rate, drift > 0));
+            } else {
+                this._setPipRate(pip, m.rate);
+            }
         } catch (_) { /* 小窓側 API 未準備などは次回に持ち越し */ }
     }
 
@@ -472,6 +563,9 @@ export class YouTubeManager {
         this._pipWindow = null;
         this._pipAutoOpened = false;
         if (this._pipSyncTimer) { clearInterval(this._pipSyncTimer); this._pipSyncTimer = null; }
+        this._pipRateApplied = null;
+        this._pipSeekPending = false;
+        this._pipClock = { main: null, pip: null };
         const pip = this._pipPlayer;
         this._pipPlayer = null;
         if (pip) { try { if (typeof pip.destroy === 'function') pip.destroy(); } catch (_) {} }
