@@ -41,6 +41,22 @@ test.describe('音源: 選択とアクティブ音源カード表示', () => {
     await expect.poll(async () => (await audioState(page, 'audioPlayer2')).paused).toBe(false);
   });
 
+  test('切り替わりの合図は ON/OFF スイッチだけ（プレーヤーは見せない、既定 ON）', async ({ page }) => {
+    await expect(page.locator('#chime-toggle')).toBeChecked();
+    await expect(page.locator('#audioPlayer2')).toBeHidden();
+    await expect(page.locator('#chime-settings .form-text')).toHaveCount(0);
+  });
+
+  test('合図を OFF にするとスタートしても鳴らず、リロード後も OFF のまま', async ({ page }) => {
+    await page.locator('#chime-toggle').uncheck();
+    await page.locator('#start-btn').click();
+    await expect.poll(async () => (await audioState(page, 'audioPlayer')).paused).toBe(false);
+    expect((await audioState(page, 'audioPlayer2')).paused).toBe(true);
+
+    await page.reload();
+    await expect(page.locator('#chime-toggle')).not.toBeChecked();
+  });
+
   test('badge がフェーズに追従（作業中→一時停止中）', async ({ page }) => {
     await page.locator('#start-btn').click();
     await expect(page.locator('#active-phase-badge')).toHaveText('作業中');

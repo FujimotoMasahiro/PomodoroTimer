@@ -125,7 +125,8 @@ test.describe('タイマーのワイプ表示 (Document PiP)', () => {
     await page.addInitScript(stubDocumentPip);
     await gotoApp(page);
     await expect(page.locator('#wipe-mode')).toHaveValue('auto');
-    await expect(page.locator('#wipe-note')).toContainText('タブやアプリを切り替えると');
+    // 普段は説明文を出さない
+    await expect(page.locator('#wipe-note')).toBeHidden();
     await page.click('#start-btn');
     // 別アプリへ切り替え (タブは見えたまま、ページからフォーカスが外れる)
     await page.evaluate(() => {
@@ -171,7 +172,7 @@ test.describe('タイマーのワイプ表示 (Document PiP)', () => {
     await expect(page.locator('#wipe-note')).toContainText('ブラウザの制限で自動では出せませんでした');
     // 設定を変えると案内は消える
     await page.selectOption('#wipe-mode', 'start');
-    await expect(page.locator('#wipe-note')).toContainText('スタートすると小窓を開き');
+    await expect(page.locator('#wipe-note')).toBeHidden();
   });
 
   test('「スタートしたら出しておく」: スタートで開き、タブを行き来しても閉じない', async ({ page }) => {
