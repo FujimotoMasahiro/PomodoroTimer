@@ -986,6 +986,12 @@ function onSourceSettingChange() {
     saveAudioSourceSettings();
     updateSourceSettingVisibility();
     updateActiveSourceDisplay();
+    // 再生中なら旧音源を止めて新しい音源へすぐ切り替える (#38)。
+    // 一時停止中・待機中は鳴らさず、次の再生時に新しい音源で始まる。
+    refreshActiveSourceIfPlaying();
+    // 今のフェーズの音源から YouTube を外したら、ワイプ (小窓) も閉じる。
+    // (フェーズ切替で休憩に入っただけの場合は、作業に戻ったとき続きを映すので閉じない)
+    if (sourceKind(sourceKeyFor(currentPhase())) !== 'youtube') YOUTUBE_MANAGER.closePip();
 }
 
 updateSourceSettingVisibility();
@@ -1126,10 +1132,23 @@ function isPlayingState() {
 // (Voicy.play は innerHTML 上書きで iframe を自然と置換、YouTube.play は
 //  キュー更新 + loadVideoById で動画切替を行う)。
 // 一時停止中・INITIAL では何もしない (次の start 時に新内容が反映される)。
+// 音源の種類 ('youtube' / 'voicy' / 'local' / 'bgm-work' など)。
+function sourceKind(key) {
+    if (!key) return null;
+    const i = key.indexOf(':');
+    return i === -1 ? key : key.slice(0, i);
+}
+
 function refreshActiveSourceIfPlaying() {
     if (!isPlayingState()) return;
     const nextKey = sourceKeyFor(currentPhase());
     if (nextKey === currentSourceKey) return;
+    const prevKey = currentSourceKey;
+    // 音源の種類が変わる (例: YouTube → BGM) ときは旧音源を止める (#38)。
+    // 同じ種類の中での差し替え (URL・キューの変更) は止めずに上書きする。
+    if (prevKey && sourceKind(prevKey) !== sourceKind(nextKey)) {
+        stopSource(prevKey);
+    }
     currentSourceKey = nextKey;
     startSource(nextKey);
 }
