@@ -34,15 +34,16 @@ async function expectVideoWipe(page) {
   await expect(page.locator('#__fake-pip')).toHaveCount(1);
   await expect(pip(page).locator('iframe')).toHaveCount(1);
   await expect(pip(page).locator('#pt-pip-timer')).toHaveClass(/pt-overlay/);
+  // ボタンは 2 か所とも同じワイプを指す (#44)
   await expect(page.locator('#yt-pip-btn')).toHaveText('ワイプを閉じる');
-  await expect(page.locator('#timer-pip-btn')).toHaveText('タイマーをワイプで表示');
+  await expect(page.locator('#timer-pip-btn')).toHaveText('ワイプを閉じる');
 }
 
 async function expectTimerWipe(page) {
   await expect(page.locator('#__fake-pip')).toHaveCount(1);
   await expect(pip(page).locator('iframe')).toHaveCount(0);
   await expect(pip(page).locator('#pt-pip-timer')).toHaveClass(/pt-full/);
-  await expect(page.locator('#yt-pip-btn')).toHaveText('ワイプで表示');
+  await expect(page.locator('#yt-pip-btn')).toHaveText('ワイプを閉じる');
   await expect(page.locator('#timer-pip-btn')).toHaveText('ワイプを閉じる');
 }
 
@@ -87,16 +88,15 @@ test.describe('YouTube を再生していない間は動画のワイプを出さ
     await expect(pip(page).locator('#pt-pip-timer')).toHaveAttribute('data-phase', 'idle');
   });
 
-  test('タイマーのワイプとして開いたものは、YouTube の再生中も動画にしない', async ({ page }) => {
+  test('ワイプは 1 つ: 一時停止中にボタンで開いたタイマーのワイプも、再開して YouTube が鳴ると動画になる (#44)', async ({ page }) => {
     await startYouTube(page);
     await page.click('#pause-btn');
     await page.click('#timer-pip-btn');
     await expect(pip(page).locator('#pt-pip-timer')).toHaveClass(/pt-full/);
     await page.click('#restart-btn');
     await expect(page.locator('#status')).toHaveText('作業中');
-    await page.waitForTimeout(300);
-    await expect(pip(page).locator('iframe')).toHaveCount(0);
-    await expect(pip(page).locator('#pt-pip-timer')).toHaveClass(/pt-full/);
+    await expectVideoWipe(page);
+    expect(await page.evaluate(() => window.__pipRequests)).toBe(1);
   });
 
   test('タイマーだけのワイプを閉じたら、作業に戻っても開き直さない', async ({ page }) => {

@@ -59,7 +59,8 @@ test.describe('音源プルダウンの切り替え (#38)', () => {
     await expect(page.locator('#yt-pip-btn')).toHaveText('ワイプを閉じる');
     await page.selectOption('#work-source', 'bgm');
     await expect.poll(async () => (await mainYt(page)).state).toBe(2);
-    await expect(page.locator('#yt-pip-btn')).toHaveText('ワイプで表示');
+    // ワイプは開いたまま (中身がタイマーに変わる)。ボタンは 2 か所とも「閉じる」(#44)
+    await expect(page.locator('#yt-pip-btn')).toHaveText('ワイプを閉じる');
     const pip = page.frameLocator('#__fake-pip');
     await expect(pip.locator('iframe')).toHaveCount(0);
     await expect(pip.locator('#pt-pip-timer')).toHaveClass(/pt-full/);

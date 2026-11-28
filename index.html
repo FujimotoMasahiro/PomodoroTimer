@@ -218,7 +218,11 @@
         .kbd-hint { margin: 0; font-size: 12px; color: var(--pt-muted); }
         .kbd-hint kbd { font-family: var(--pt-font-num); font-size: 11px; color: var(--pt-ink); background: var(--pt-surface); border: 1px solid var(--pt-line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; }
         @media (hover: none) { .kbd-hint { display: none; } }
-        .timer-pip-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; }
+        .wipe-box { display: grid; justify-items: center; gap: 6px; max-width: 340px; }
+        .wipe-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+        .wipe-head .form-select { width: auto; }
+        .wipe-note { margin: 0; font-size: 12px; color: var(--pt-muted); text-align: center; line-height: 1.5; text-wrap: balance; }
+        .wipe-note.is-warn { color: var(--pt-pause); }
         @media (max-width: 400px) { .btn-main { min-width: 0; --bs-btn-padding-x: 28px; } }
 
         /* ===== いま流れている音 ===== */
@@ -322,13 +326,19 @@
                             <button id="skip-btn" class="btn btn-round" style="display:none;" title="スキップ"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 5l10 7-10 7zM17 5h2v14h-2z"/></svg><span class="visually-hidden">スキップ</span></button>
                         </div>
                         <p class="kbd-hint"><kbd>Space</kbd> キーで開始・一時停止</p>
-                        <!-- 残り時間を最前面の小窓 (ワイプ) に大きく出す。Document PiP 対応ブラウザだけ JS で表示する -->
-                        <div id="timer-pip-row" class="timer-pip-row" style="display:none !important;">
-                            <button type="button" id="timer-pip-btn" class="btn btn-outline-secondary btn-sm">タイマーをワイプで表示</button>
-                            <div class="form-check form-check-inline m-0">
-                                <input class="form-check-input" type="checkbox" id="timer-pip-auto" checked>
-                                <label class="form-check-label small text-muted" for="timer-pip-auto">タブを切り替えたら自動で表示</label>
+                        <!-- ワイプ (最前面の小窓)。YouTube 再生中は動画と残り時間、それ以外は残り時間を大きく出す。
+                             Document PiP 対応ブラウザだけ JS で表示する -->
+                        <div id="timer-pip-row" class="wipe-box" style="display:none !important;">
+                            <div class="wipe-head">
+                                <button type="button" id="timer-pip-btn" class="btn btn-outline-secondary btn-sm">ワイプで表示</button>
+                                <label class="visually-hidden" for="wipe-mode">ワイプを出すタイミング</label>
+                                <select id="wipe-mode" class="form-select form-select-sm">
+                                    <option value="auto">画面を離れたら自動で出す</option>
+                                    <option value="start">スタートしたら出しておく</option>
+                                    <option value="manual">ボタンで出すときだけ</option>
+                                </select>
                             </div>
+                            <p id="wipe-note" class="wipe-note" aria-live="polite"></p>
                         </div>
                     </div>
                 </div>
@@ -386,7 +396,7 @@
                             <div id="youtubeContainer"></div>
                             <div id="yt-pip-row" class="d-flex flex-wrap align-items-center gap-2 mt-2" style="display:none !important;">
                                 <button type="button" id="yt-pip-btn" class="btn btn-outline-secondary btn-sm">ワイプで表示</button>
-                                <span id="yt-pip-note" class="text-muted small">別のタブに切り替えても、動画を小窓で最前面に表示できます。</span>
+                                <span id="yt-pip-note" class="text-muted small">ワイプには動画と残り時間が出ます。出すタイミングはタイマーの下で選べます。</span>
                             </div>
                             <p class="text-muted small mb-0 mt-2">URL を変更したい場合は右の「YouTube URL」欄から。</p>
                         </div>

@@ -1228,41 +1228,21 @@ document.addEventListener('visibilitychange', () => {
 // ----------------------------------------------------------------------------
 const ytPipRow = document.getElementById('yt-pip-row');
 const ytPipButton = document.getElementById('yt-pip-btn');
-const ytPipNote = document.getElementById('yt-pip-note');
-const YT_PIP_NOTE_DEFAULT = ytPipNote ? ytPipNote.textContent : '';
 
-function updateYouTubePipButton(open) {
-    if (!ytPipButton) return;
-    ytPipButton.textContent = open ? 'ワイプを閉じる' : 'ワイプで表示';
-    ytPipButton.classList.toggle('btn-secondary', open);
-    ytPipButton.classList.toggle('btn-outline-secondary', !open);
-    if (ytPipNote) ytPipNote.textContent = open ? '小窓に表示中です（再生・音はこの画面のまま）。' : YT_PIP_NOTE_DEFAULT;
+// 動画のワイプが開いた / 閉じたとき。ボタンはタイマー側と共通の表示にする。
+function updateYouTubePipButton(_open) {
+    updateWipeButtons();
 }
 
 if (YouTubeManager.isPipSupported()) {
     if (ytPipRow) ytPipRow.style.removeProperty('display');
-    if (ytPipButton) ytPipButton.addEventListener('click', async () => {
-        if (!YOUTUBE_MANAGER.isPipOpen() && !YOUTUBE_MANAGER.currentVideoId) {
-            if (ytPipNote) ytPipNote.textContent = '動画の再生が始まってから押してください。';
-            return;
-        }
-        await YOUTUBE_MANAGER.togglePip();
-    });
-
-    document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'hidden') {
-            if (YOUTUBE_MANAGER.isPlaying()) YOUTUBE_MANAGER.openPip({ auto: true });
-        } else {
-            YOUTUBE_MANAGER.closeAutoOpenedPip();
-        }
-    });
+    // タイマー下の「ワイプで表示」と同じ動き (動画の再生前に押してもタイマーのワイプで開き、
+    // 動画が始まったら同じ小窓が動画に切り替わる)。自動表示はタイマー側でまとめて扱う。
+    if (ytPipButton) ytPipButton.addEventListener('click', () => toggleWipe());
 
     try {
         if ('mediaSession' in navigator) {
-            navigator.mediaSession.setActionHandler('enterpictureinpicture', () => {
-                if (YOUTUBE_MANAGER.isPlaying()) YOUTUBE_MANAGER.openPip({ auto: true });
-                else if (shouldAutoOpenTimerPip()) openTimerPip({ auto: true });
-            });
+            navigator.mediaSession.setActionHandler('enterpictureinpicture', () => autoOpenWipe());
         }
     } catch (_) { /* 未対応ブラウザでは登録できないので無視 */ }
 }
@@ -1271,12 +1251,16 @@ if (YouTubeManager.isPipSupported()) {
 // ----------------------------------------------------------------------------
 // タイマーのワイプ表示 (Document Picture-in-Picture)
 // 別のタブ・アプリで作業していても、残り時間を最前面の小窓に大きく出す。
-// - 「タイマーをワイプで表示」ボタン: 押しておけばタブを切り替えても残る。
-// - 「タブを切り替えたら自動で表示」: タイマーが動いている間にタブを離れると
-//   自動で開き、タブに戻ると閉じる (YouTube のワイプと同じ。ブラウザの制約で
-//   直前にページ内を操作していた場合だけ開ける)。
-// - YouTube のワイプを開いている間は、動画の左上に残り時間を重ねて出す
-//   (小窓はページごとに 1 つしか開けないため)。
+// ワイプは 1 つ (小窓はページに 1 つまで)。中身は YouTube 再生中なら動画 + 残り時間、
+// それ以外は残り時間だけ。動画が始まる / 止まると同じ小窓のまま中身を差し替える。
+// - 「ワイプで表示」ボタン (タイマー下と YouTube 欄の 2 か所、同じ動き)。
+// - 出すタイミング (#wipe-mode、localStorage pomodoro_wipe_mode):
+//   auto   … 画面を離れたら自動で出し、戻ったら閉じる (既定)。タブの切り替えに加えて
+//            ウィンドウが非アクティブになったとき (別アプリへ切り替え) も対象。
+//            ブラウザの制約で、直前にページを操作していないと開けないことがある。
+//            開けなかったときは戻ってきたときに案内を出す。
+//   start  … スタート / 再開を押したときに開き、閉じるまで出しておく (確実に出せる)。
+//   manual … ボタンで出すときだけ。
 // この節の関数はモジュール読み込みの途中から呼ばれる (updateRingAndTitle 経由) ので、
 // 状態は var で持つ (const / let だと TDZ で落ちる)。
 // ----------------------------------------------------------------------------
@@ -1285,7 +1269,8 @@ var timerPipAutoOpened = false;
 var timerPipOpening = false;
 // タイマーのワイプが、YouTube のワイプから切り替えたものか (YouTube に戻ったら動画に戻す)
 var timerPipFromYouTube = false;
-var TIMER_PIP_AUTO_KEY = 'pomodoro_timer_pip_auto';
+var TIMER_PIP_AUTO_KEY = 'pomodoro_timer_pip_auto'; // 旧設定 (読み替えて削除する)
+var WIPE_MODE_KEY = 'pomodoro_wipe_mode';
 
 var TIMER_PIP_CSS = `
 html, body { margin: 0; height: 100%; }
@@ -1351,6 +1336,7 @@ function visibleMainTimerButton() {
 }
 
 function renderTimerPips() {
+    followYouTubeIntoWipe();
     const docs = [];
     if (timerPipWindow) docs.push(timerPipWindow.document);
     try {
@@ -1386,22 +1372,94 @@ function isTimerRunning() {
     return p === 'work' || p === 'break';
 }
 
-function timerPipAutoEnabled() {
-    const el = document.getElementById('timer-pip-auto');
-    return !el || el.checked;
+var WIPE_MODES = ['auto', 'start', 'manual'];
+var WIPE_NOTES = {
+    auto: 'タブやアプリを切り替えると、最前面の小窓に残り時間を出します。',
+    start: 'スタートすると小窓を開き、閉じるまで出しておきます。',
+    manual: '「ワイプで表示」を押したときだけ小窓を出します。',
+};
+var WIPE_NOTE_FAILED = 'ブラウザの制限で自動では出せませんでした。確実に出すなら「スタートしたら出しておく」にしてください。';
+var wipeAutoFailed = false;
+
+function getWipeMode() {
+    const el = document.getElementById('wipe-mode');
+    return el && WIPE_MODES.includes(el.value) ? el.value : 'auto';
 }
 
-function shouldAutoOpenTimerPip() {
-    return timerPipAutoEnabled() && isTimerRunning() && !timerPipWindow && !YOUTUBE_MANAGER.isPipOpen();
+function isWipeOpen() {
+    return !!timerPipWindow || YOUTUBE_MANAGER.isPipOpen();
+}
+
+function updateWipeNote() {
+    const note = document.getElementById('wipe-note');
+    if (!note) return;
+    const failed = wipeAutoFailed && getWipeMode() === 'auto';
+    note.textContent = failed ? WIPE_NOTE_FAILED : WIPE_NOTES[getWipeMode()];
+    note.classList.toggle('is-warn', failed);
+}
+
+// タイマー下と YouTube 欄の「ワイプで表示」ボタンを、いまのワイプの状態に合わせる
+function updateWipeButtons() {
+    let open = false;
+    try { open = isWipeOpen(); } catch (_) { return; } // 読み込み途中
+    for (const id of ['timer-pip-btn', 'yt-pip-btn']) {
+        const btn = document.getElementById(id);
+        if (!btn) continue;
+        btn.textContent = open ? 'ワイプを閉じる' : 'ワイプで表示';
+        btn.classList.toggle('btn-secondary', open);
+        btn.classList.toggle('btn-outline-secondary', !open);
+    }
 }
 
 function updateTimerPipButton() {
-    const btn = document.getElementById('timer-pip-btn');
-    if (!btn) return;
-    const open = !!timerPipWindow;
-    btn.textContent = open ? 'ワイプを閉じる' : 'タイマーをワイプで表示';
-    btn.classList.toggle('btn-secondary', open);
-    btn.classList.toggle('btn-outline-secondary', !open);
+    updateWipeButtons();
+}
+
+// ワイプを開く。YouTube 再生中なら動画、それ以外はタイマー。ユーザー操作の直後に呼ぶこと。
+function openWipe(opts = {}) {
+    if (YOUTUBE_MANAGER.isPlaying() && YOUTUBE_MANAGER.canShowPip()) return YOUTUBE_MANAGER.openPip(opts);
+    return openTimerPip(opts);
+}
+
+function closeWipe() {
+    if (timerPipWindow) closeTimerPip();
+    if (YOUTUBE_MANAGER.isPipOpen()) YOUTUBE_MANAGER.closePip();
+}
+
+function toggleWipe() {
+    if (isWipeOpen()) { closeWipe(); return; }
+    openWipe();
+}
+
+// 画面を離れたとき (タブ切替・別アプリへ切替) の自動表示
+var wipeAutoOpening = false;
+async function autoOpenWipe() {
+    if (getWipeMode() !== 'auto' || isWipeOpen() || wipeAutoOpening) return;
+    if (!isTimerRunning()) return;
+    wipeAutoOpening = true; // blur と visibilitychange が続けて来ても 1 回だけ開く
+    try {
+        const ok = await openWipe({ auto: true });
+        if (!ok && !isWipeOpen()) wipeAutoFailed = true;
+    } finally {
+        wipeAutoOpening = false;
+    }
+}
+
+// 画面に戻ったとき: 自動で開いたワイプだけ閉じる。開けなかったなら案内を出す
+function onWipeReturn() {
+    if (timerPipWindow && timerPipAutoOpened) closeTimerPip();
+    YOUTUBE_MANAGER.closeAutoOpenedPip();
+    updateWipeNote();
+    wipeAutoFailed = false;
+}
+
+// タイマーのワイプを開いている間に YouTube の再生が始まったら、同じ小窓を動画のワイプにする
+// (動画の読み込みはスタート直後には終わっていないため、毎秒の表示更新のついでに確かめる)
+function followYouTubeIntoWipe() {
+    if (!timerPipWindow) return;
+    try {
+        if (YOUTUBE_MANAGER.isPlaying() && YOUTUBE_MANAGER.canShowPip()) swapTimerPipToYouTube();
+    } catch (_) { /* 読み込み途中 */ }
 }
 
 async function openTimerPip(opts = {}) {
@@ -1459,7 +1517,7 @@ function swapYouTubePipToTimer() {
 
 // YouTube のワイプから切り替えたタイマーのワイプを、動画のワイプに戻す (#42)
 function swapTimerPipToYouTube() {
-    if (!timerPipWindow || !timerPipFromYouTube) return;
+    if (!timerPipWindow) return;
     if (!YOUTUBE_MANAGER.canShowPip() || YOUTUBE_MANAGER.isPipOpen()) return;
     const w = timerPipWindow;
     const auto = timerPipAutoOpened;
@@ -1474,29 +1532,46 @@ if ('documentPictureInPicture' in window) {
     const row = document.getElementById('timer-pip-row');
     if (row) row.style.removeProperty('display');
     const btn = document.getElementById('timer-pip-btn');
-    if (btn) btn.addEventListener('click', () => {
-        if (timerPipWindow) closeTimerPip();
-        else openTimerPip();
-    });
-    const auto = document.getElementById('timer-pip-auto');
-    if (auto) {
-        try { auto.checked = localStorage.getItem(TIMER_PIP_AUTO_KEY) !== '0'; } catch (_) {}
-        auto.addEventListener('change', () => {
-            try { localStorage.setItem(TIMER_PIP_AUTO_KEY, auto.checked ? '1' : '0'); } catch (_) {}
+    if (btn) btn.addEventListener('click', () => toggleWipe());
+    const modeEl = document.getElementById('wipe-mode');
+    if (modeEl) {
+        let saved = null;
+        try {
+            saved = localStorage.getItem(WIPE_MODE_KEY);
+            // 旧設定 (#40 の「タブを切り替えたら自動で表示」チェック) を引き継ぐ
+            if (!saved && localStorage.getItem(TIMER_PIP_AUTO_KEY) === '0') saved = 'manual';
+            localStorage.removeItem(TIMER_PIP_AUTO_KEY);
+        } catch (_) {}
+        modeEl.value = WIPE_MODES.includes(saved) ? saved : 'auto';
+        modeEl.addEventListener('change', () => {
+            try { localStorage.setItem(WIPE_MODE_KEY, modeEl.value); } catch (_) {}
+            wipeAutoFailed = false;
+            updateWipeNote();
         });
     }
-    // タブを離れたら自動で開き、戻ったら (自動で開いたものだけ) 閉じる。
-    // YouTube を再生中なら YouTube のワイプ (残り時間を重ねて表示) の方を優先する。
+    updateWipeNote();
+    updateWipeButtons();
+
+    // 「スタートしたら出しておく」: スタート / 再開のクリック (Space キー含む) で開く
+    [document.getElementById('start-btn'), document.getElementById('restart-btn')].forEach((b) => b && b.addEventListener('click', () => {
+        if (getWipeMode() === 'start' && !isWipeOpen()) openWipe();
+    }));
+
+    // 画面を離れたら自動で出し、戻ったら (自動で開いたものだけ) 閉じる。
+    // タブの切り替え (visibilitychange) と、別アプリへの切り替え (window の blur) の両方を見る。
+    // blur はページ内の iframe (YouTube など) をクリックしただけでも起きるので、
+    // 少し待ってから本当にページからフォーカスが外れたかを確かめる。
     document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'hidden') {
-            const ytWillOpen = YouTubeManager.isPipSupported() && YOUTUBE_MANAGER.isPlaying();
-            if (!ytWillOpen && shouldAutoOpenTimerPip()) openTimerPip({ auto: true });
-        } else if (timerPipWindow && timerPipAutoOpened) {
-            closeTimerPip();
-        }
+        if (document.visibilityState === 'hidden') autoOpenWipe();
+        else onWipeReturn();
+    });
+    window.addEventListener('blur', () => {
+        setTimeout(() => { if (!document.hasFocus()) autoOpenWipe(); }, 0);
+    });
+    window.addEventListener('focus', () => {
+        if (document.visibilityState === 'visible') onWipeReturn();
     });
 }
-
 
 // タイマー設定
 const timerElement = document.getElementById('timer');
