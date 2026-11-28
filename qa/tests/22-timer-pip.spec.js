@@ -1,5 +1,5 @@
 // タイマーのワイプ表示 (Document Picture-in-Picture) の検証。
-//  - 対応ブラウザでのみ「タイマーをワイプで表示」を出す
+//  - 対応ブラウザでのみ「ワイプで表示」を出す
 //  - 小窓に残り時間・状態を大きく出し、毎秒追従する。状態色も変わる
 //  - 小窓のボタンで一時停止 / 再開できる (メインのボタンと同じ動き)
 //  - タイマーが動いている間にタブを離れると自動で開き、戻ると閉じる (設定で無効化可)
@@ -76,7 +76,7 @@ test.describe('タイマーのワイプ表示 (Document PiP)', () => {
     // 閉じる
     await btn.click();
     await expect(page.locator('#__fake-pip')).toHaveCount(0);
-    await expect(btn).toHaveText('タイマーをワイプで表示');
+    await expect(btn).toHaveText('ワイプで表示');
   });
 
   test('タイマー動作中にタブを離れると自動で開き、戻ると閉じる', async ({ page }) => {
@@ -101,13 +101,13 @@ test.describe('タイマーのワイプ表示 (Document PiP)', () => {
     await setVisibility(page, 'visible');
     expect(await page.evaluate(() => window.__pipRequests)).toBe(1);
 
-    // 自動表示をオフにすると開かない (設定は保存される)
+    // 「ボタンで出すときだけ」にすると開かない (設定は保存される)
     await page.click('#restart-btn');
-    await page.uncheck('#timer-pip-auto');
+    await page.selectOption('#wipe-mode', 'manual');
     await setVisibility(page, 'hidden');
     await setVisibility(page, 'visible');
     expect(await page.evaluate(() => window.__pipRequests)).toBe(1);
-    expect(await page.evaluate(() => localStorage.getItem('pomodoro_timer_pip_auto'))).toBe('0');
+    expect(await page.evaluate(() => localStorage.getItem('pomodoro_wipe_mode'))).toBe('manual');
   });
 
   test('ボタンで開いた小窓はタブに戻っても閉じない', async ({ page }) => {
@@ -119,5 +119,78 @@ test.describe('タイマーのワイプ表示 (Document PiP)', () => {
     await setVisibility(page, 'visible');
     await expect(page.locator('#__fake-pip')).toHaveCount(1);
     expect(await page.evaluate(() => window.__pipRequests)).toBe(1);
+  });
+
+  test('既定は「画面を離れたら自動で出す」。ウィンドウが非アクティブになったときも開き、戻ると閉じる', async ({ page }) => {
+    await page.addInitScript(stubDocumentPip);
+    await gotoApp(page);
+    await expect(page.locator('#wipe-mode')).toHaveValue('auto');
+    await expect(page.locator('#wipe-note')).toContainText('タブやアプリを切り替えると');
+    await page.click('#start-btn');
+    // 別アプリへ切り替え (タブは見えたまま、ページからフォーカスが外れる)
+    await page.evaluate(() => {
+      document.hasFocus = () => false;
+      window.dispatchEvent(new Event('blur'));
+    });
+    await expect(page.locator('#__fake-pip')).toHaveCount(1);
+    await expect(page.locator('#timer-pip-btn')).toHaveText('ワイプを閉じる');
+    // blur の直後にタブ切替も来ても 2 つ目は開かない
+    await setVisibility(page, 'hidden');
+    expect(await page.evaluate(() => window.__pipRequests)).toBe(1);
+    await setVisibility(page, 'visible');
+    await expect(page.locator('#__fake-pip')).toHaveCount(0);
+
+    // ページ内の iframe をクリックしただけ (フォーカスはページの中) では開かない
+    await page.evaluate(() => {
+      document.hasFocus = () => true;
+      window.dispatchEvent(new Event('blur'));
+    });
+    await page.waitForTimeout(200);
+    expect(await page.evaluate(() => window.__pipRequests)).toBe(1);
+
+    // ページに戻ったら (focus) 自動で開いたワイプは閉じる
+    await page.evaluate(() => {
+      document.hasFocus = () => false;
+      window.dispatchEvent(new Event('blur'));
+    });
+    await expect(page.locator('#__fake-pip')).toHaveCount(1);
+    await page.evaluate(() => { document.hasFocus = () => true; window.dispatchEvent(new Event('focus')); });
+    await expect(page.locator('#__fake-pip')).toHaveCount(0);
+  });
+
+  test('自動で開けなかったときは、戻ってきたときに案内を出す', async ({ page }) => {
+    await page.addInitScript(stubDocumentPip);
+    await gotoApp(page);
+    await page.click('#start-btn');
+    await page.evaluate(() => {
+      window.documentPictureInPicture.requestWindow = async () => { window.__pipRequests++; throw new DOMException('no user activation', 'NotAllowedError'); };
+    });
+    await setVisibility(page, 'hidden');
+    await expect.poll(() => page.evaluate(() => window.__pipRequests)).toBe(1);
+    await setVisibility(page, 'visible');
+    await expect(page.locator('#wipe-note')).toContainText('ブラウザの制限で自動では出せませんでした');
+    // 設定を変えると案内は消える
+    await page.selectOption('#wipe-mode', 'start');
+    await expect(page.locator('#wipe-note')).toContainText('スタートすると小窓を開き');
+  });
+
+  test('「スタートしたら出しておく」: スタートで開き、タブを行き来しても閉じない', async ({ page }) => {
+    await page.addInitScript(stubDocumentPip);
+    await gotoApp(page, { localStorage: { pomodoro_wipe_mode: 'start' } });
+    await expect(page.locator('#wipe-mode')).toHaveValue('start');
+    await page.click('#start-btn');
+    await expect(page.locator('#__fake-pip')).toHaveCount(1);
+    await expect(pip(page).locator('.pt-st')).toHaveText('作業中');
+    await setVisibility(page, 'hidden');
+    await setVisibility(page, 'visible');
+    await expect(page.locator('#__fake-pip')).toHaveCount(1);
+    expect(await page.evaluate(() => window.__pipRequests)).toBe(1);
+  });
+
+  test('旧設定 (自動表示オフ) は「ボタンで出すときだけ」に引き継ぐ', async ({ page }) => {
+    await page.addInitScript(stubDocumentPip);
+    await gotoApp(page, { localStorage: { pomodoro_timer_pip_auto: '0' } });
+    await expect(page.locator('#wipe-mode')).toHaveValue('manual');
+    expect(await page.evaluate(() => localStorage.getItem('pomodoro_timer_pip_auto'))).toBeNull();
   });
 });
