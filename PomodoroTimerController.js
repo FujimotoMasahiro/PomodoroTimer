@@ -1269,13 +1269,10 @@ if (YouTubeManager.isPipSupported()) {
 // ワイプは 1 つ (小窓はページに 1 つまで)。中身は YouTube 再生中なら動画 + 残り時間、
 // それ以外は残り時間だけ。動画が始まる / 止まると同じ小窓のまま中身を差し替える。
 // - 「ワイプで表示」ボタン (タイマー下と YouTube 欄の 2 か所、同じ動き)。
-// - 出すタイミング (#wipe-mode、localStorage pomodoro_wipe_mode):
-//   auto   … 画面を離れたら自動で出し、戻ったら閉じる (既定)。タブの切り替えに加えて
-//            ウィンドウが非アクティブになったとき (別アプリへ切り替え) も対象。
-//            ブラウザの制約で、直前にページを操作していないと開けないことがある。
-//            開けなかったときは戻ってきたときに案内を出す。
-//   start  … スタート / 再開を押したときに開き、閉じるまで出しておく (確実に出せる)。
-//   manual … ボタンで出すときだけ。
+// - 「画面を離れたら自動で出す」スイッチ (#wipe-auto、localStorage pomodoro_wipe_auto、既定オン):
+//   タブの切り替えに加えて、ウィンドウが非アクティブになったとき (別アプリへ切り替え) に開き、
+//   戻ったら閉じる。ブラウザの制約で、直前にページを操作していないと開けないことがある。
+//   開けなかったときは戻ってきたときに案内を出す。オフならボタンで出すときだけ。
 // この節の関数はモジュール読み込みの途中から呼ばれる (updateRingAndTitle 経由) ので、
 // 状態は var で持つ (const / let だと TDZ で落ちる)。
 // ----------------------------------------------------------------------------
@@ -1285,7 +1282,8 @@ var timerPipOpening = false;
 // タイマーのワイプが、YouTube のワイプから切り替えたものか (YouTube に戻ったら動画に戻す)
 var timerPipFromYouTube = false;
 var TIMER_PIP_AUTO_KEY = 'pomodoro_timer_pip_auto'; // 旧設定 (読み替えて削除する)
-var WIPE_MODE_KEY = 'pomodoro_wipe_mode';
+var WIPE_MODE_KEY = 'pomodoro_wipe_mode'; // 旧設定 (#44 のプルダウン。読み替えて削除する)
+var WIPE_AUTO_KEY = 'pomodoro_wipe_auto';
 
 var TIMER_PIP_CSS = `
 html, body { margin: 0; height: 100%; }
@@ -1387,13 +1385,13 @@ function isTimerRunning() {
     return p === 'work' || p === 'break';
 }
 
-var WIPE_MODES = ['auto', 'start', 'manual'];
-var WIPE_NOTE_FAILED = 'ブラウザの制限で自動では出せませんでした。確実に出すなら「スタートしたら出しておく」にしてください。';
+var WIPE_NOTE_FAILED = 'ブラウザの制限で自動では出せませんでした。「ワイプで表示」を押すと確実に出せます。';
 var wipeAutoFailed = false;
 
+// 「画面を離れたら自動で出す」スイッチ (#wipe-auto) の状態。'auto' / 'manual'
 function getWipeMode() {
-    const el = document.getElementById('wipe-mode');
-    return el && WIPE_MODES.includes(el.value) ? el.value : 'auto';
+    const el = document.getElementById('wipe-auto');
+    return !el || el.checked ? 'auto' : 'manual';
 }
 
 function isWipeOpen() {
@@ -1404,7 +1402,7 @@ function updateWipeNote() {
     const note = document.getElementById('wipe-note');
     if (!note) return;
     const failed = wipeAutoFailed && getWipeMode() === 'auto';
-    // 普段は説明文を出さない (選択肢の文言で足りる)。自動で開けなかったときの案内だけ出す
+    // 普段は説明文を出さない (スイッチの文言で足りる)。自動で開けなかったときの案内だけ出す
     note.textContent = failed ? WIPE_NOTE_FAILED : '';
     note.hidden = !failed;
     note.classList.toggle('is-warn', failed);
@@ -1545,29 +1543,26 @@ if ('documentPictureInPicture' in window) {
     if (row) row.style.removeProperty('display');
     const btn = document.getElementById('timer-pip-btn');
     if (btn) btn.addEventListener('click', () => toggleWipe());
-    const modeEl = document.getElementById('wipe-mode');
-    if (modeEl) {
-        let saved = null;
+    const autoEl = document.getElementById('wipe-auto');
+    if (autoEl) {
+        let on = true;
         try {
-            saved = localStorage.getItem(WIPE_MODE_KEY);
-            // 旧設定 (#40 の「タブを切り替えたら自動で表示」チェック) を引き継ぐ
-            if (!saved && localStorage.getItem(TIMER_PIP_AUTO_KEY) === '0') saved = 'manual';
+            const saved = localStorage.getItem(WIPE_AUTO_KEY);
+            if (saved !== null) on = saved !== '0';
+            // 旧設定を引き継ぐ: #44 のプルダウンで「ボタンで出すときだけ」、#40 のチェックでオフ → オフ
+            else if (localStorage.getItem(WIPE_MODE_KEY) === 'manual' || localStorage.getItem(TIMER_PIP_AUTO_KEY) === '0') on = false;
+            localStorage.removeItem(WIPE_MODE_KEY);
             localStorage.removeItem(TIMER_PIP_AUTO_KEY);
         } catch (_) {}
-        modeEl.value = WIPE_MODES.includes(saved) ? saved : 'auto';
-        modeEl.addEventListener('change', () => {
-            try { localStorage.setItem(WIPE_MODE_KEY, modeEl.value); } catch (_) {}
+        autoEl.checked = on;
+        autoEl.addEventListener('change', () => {
+            try { localStorage.setItem(WIPE_AUTO_KEY, autoEl.checked ? '1' : '0'); } catch (_) {}
             wipeAutoFailed = false;
             updateWipeNote();
         });
     }
     updateWipeNote();
     updateWipeButtons();
-
-    // 「スタートしたら出しておく」: スタート / 再開のクリック (Space キー含む) で開く
-    [document.getElementById('start-btn'), document.getElementById('restart-btn')].forEach((b) => b && b.addEventListener('click', () => {
-        if (getWipeMode() === 'start' && !isWipeOpen()) openWipe();
-    }));
 
     // 画面を離れたら自動で出し、戻ったら (自動で開いたものだけ) 閉じる。
     // タブの切り替え (visibilitychange) と、別アプリへの切り替え (window の blur) の両方を見る。

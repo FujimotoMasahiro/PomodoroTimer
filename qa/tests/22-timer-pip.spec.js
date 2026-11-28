@@ -101,13 +101,13 @@ test.describe('タイマーのワイプ表示 (Document PiP)', () => {
     await setVisibility(page, 'visible');
     expect(await page.evaluate(() => window.__pipRequests)).toBe(1);
 
-    // 「ボタンで出すときだけ」にすると開かない (設定は保存される)
+    // スイッチをオフにすると開かない (設定は保存される)
     await page.click('#restart-btn');
-    await page.selectOption('#wipe-mode', 'manual');
+    await page.uncheck('#wipe-auto');
     await setVisibility(page, 'hidden');
     await setVisibility(page, 'visible');
     expect(await page.evaluate(() => window.__pipRequests)).toBe(1);
-    expect(await page.evaluate(() => localStorage.getItem('pomodoro_wipe_mode'))).toBe('manual');
+    expect(await page.evaluate(() => localStorage.getItem('pomodoro_wipe_auto'))).toBe('0');
   });
 
   test('ボタンで開いた小窓はタブに戻っても閉じない', async ({ page }) => {
@@ -124,7 +124,7 @@ test.describe('タイマーのワイプ表示 (Document PiP)', () => {
   test('既定は「画面を離れたら自動で出す」。ウィンドウが非アクティブになったときも開き、戻ると閉じる', async ({ page }) => {
     await page.addInitScript(stubDocumentPip);
     await gotoApp(page);
-    await expect(page.locator('#wipe-mode')).toHaveValue('auto');
+    await expect(page.locator('#wipe-auto')).toBeChecked();
     // 普段は説明文を出さない
     await expect(page.locator('#wipe-note')).toBeHidden();
     await page.click('#start-btn');
@@ -170,28 +170,28 @@ test.describe('タイマーのワイプ表示 (Document PiP)', () => {
     await expect.poll(() => page.evaluate(() => window.__pipRequests)).toBe(1);
     await setVisibility(page, 'visible');
     await expect(page.locator('#wipe-note')).toContainText('ブラウザの制限で自動では出せませんでした');
-    // 設定を変えると案内は消える
-    await page.selectOption('#wipe-mode', 'start');
+    // スイッチを切り替えると案内は消える
+    await page.uncheck('#wipe-auto');
     await expect(page.locator('#wipe-note')).toBeHidden();
   });
 
-  test('「スタートしたら出しておく」: スタートで開き、タブを行き来しても閉じない', async ({ page }) => {
-    await page.addInitScript(stubDocumentPip);
-    await gotoApp(page, { localStorage: { pomodoro_wipe_mode: 'start' } });
-    await expect(page.locator('#wipe-mode')).toHaveValue('start');
-    await page.click('#start-btn');
-    await expect(page.locator('#__fake-pip')).toHaveCount(1);
-    await expect(pip(page).locator('.pt-st')).toHaveText('作業中');
-    await setVisibility(page, 'hidden');
-    await setVisibility(page, 'visible');
-    await expect(page.locator('#__fake-pip')).toHaveCount(1);
-    expect(await page.evaluate(() => window.__pipRequests)).toBe(1);
-  });
-
-  test('旧設定 (自動表示オフ) は「ボタンで出すときだけ」に引き継ぐ', async ({ page }) => {
+  test('旧設定 (自動表示オフ / ボタンで出すときだけ) はスイッチのオフに引き継ぐ', async ({ page }) => {
     await page.addInitScript(stubDocumentPip);
     await gotoApp(page, { localStorage: { pomodoro_timer_pip_auto: '0' } });
-    await expect(page.locator('#wipe-mode')).toHaveValue('manual');
+    await expect(page.locator('#wipe-auto')).not.toBeChecked();
     expect(await page.evaluate(() => localStorage.getItem('pomodoro_timer_pip_auto'))).toBeNull();
+  });
+
+  test('旧設定「ボタンで出すときだけ」はオフに引き継ぐ', async ({ page }) => {
+    await page.addInitScript(stubDocumentPip);
+    await gotoApp(page, { localStorage: { pomodoro_wipe_mode: 'manual' } });
+    await expect(page.locator('#wipe-auto')).not.toBeChecked();
+    expect(await page.evaluate(() => localStorage.getItem('pomodoro_wipe_mode'))).toBeNull();
+  });
+
+  test('旧設定「スタートしたら出しておく」はオンに引き継ぐ', async ({ page }) => {
+    await page.addInitScript(stubDocumentPip);
+    await gotoApp(page, { localStorage: { pomodoro_wipe_mode: 'start' } });
+    await expect(page.locator('#wipe-auto')).toBeChecked();
   });
 });
