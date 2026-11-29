@@ -194,4 +194,22 @@ test.describe('タイマーのワイプ表示 (Document PiP)', () => {
     await gotoApp(page, { localStorage: { pomodoro_wipe_mode: 'start' } });
     await expect(page.locator('#wipe-auto')).toBeChecked();
   });
+
+  test('ワイプにマウスを乗せたときだけ「非表示」ボタンが出て、押すとワイプを閉じる', async ({ page }) => {
+    await page.addInitScript(stubDocumentPip);
+    await gotoApp(page);
+    await page.click('#start-btn');
+    await page.click('#timer-pip-btn');
+    const close = pip(page).locator('.pt-close');
+    await page.mouse.move(5, 5); // ワイプの外
+    await expect.poll(() => close.evaluate((el) => getComputedStyle(el).opacity)).toBe('0');
+    await page.locator('#__fake-pip').hover();
+    await expect.poll(() => close.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+    await expect(close).toHaveAttribute('aria-label', 'ワイプを非表示にする');
+    await close.click();
+    await expect(page.locator('#__fake-pip')).toHaveCount(0);
+    await expect(page.locator('#timer-pip-btn')).toHaveText('ワイプで表示');
+    // タイマーはそのまま動いている
+    await expect(page.locator('#status')).toHaveText('作業中');
+  });
 });

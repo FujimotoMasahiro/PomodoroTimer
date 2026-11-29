@@ -1323,6 +1323,18 @@ html, body { margin: 0; height: 100%; }
 #pt-pip-timer.pt-overlay .pt-st { font-size: .5em; }
 #pt-pip-timer.pt-overlay .pt-bar, #pt-pip-timer.pt-overlay .pt-act { display: none; }
 #pt-pip-timer.pt-overlay[data-phase="idle"] { display: none; }
+/* ワイプを閉じるボタン: マウスを乗せたときだけ右上に出す (動画のワイプでも押せる) */
+.pt-close {
+  position: fixed; right: 8px; top: 8px; z-index: 3;
+  display: inline-flex; align-items: center; gap: .35em;
+  font: 600 13px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif; color: #fff;
+  background: rgba(0,0,0,.62); border: 1px solid rgba(255,255,255,.35); border-radius: 999px;
+  padding: 4px 10px 4px 8px; cursor: pointer;
+  opacity: 0; pointer-events: none; transition: opacity .15s;
+}
+.pt-close svg { width: 12px; height: 12px; }
+body:hover .pt-close, .pt-close:focus-visible { opacity: 1; pointer-events: auto; }
+.pt-close:hover { background: rgba(0,0,0,.8); }
 `;
 
 // 小窓の document にタイマー表示を作る。mode: 'full' (タイマー専用) / 'overlay' (YouTube に重ねる)
@@ -1341,6 +1353,15 @@ function mountTimerPip(doc, mode) {
         const target = visibleMainTimerButton();
         if (target) target.click();
     });
+    // ワイプを閉じるボタン (マウスを乗せたときだけ見える)。動画のワイプの上でも押せるよう root の外に置く
+    const close = doc.createElement('button');
+    close.type = 'button';
+    close.className = 'pt-close';
+    close.title = 'ワイプを非表示にする';
+    close.innerHTML = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>非表示';
+    close.setAttribute('aria-label', 'ワイプを非表示にする');
+    close.addEventListener('click', () => closeWipe());
+    doc.body.appendChild(close);
 }
 
 // いま押せる開始 / 一時停止 / 再開ボタン (Space キーと同じ選び方)

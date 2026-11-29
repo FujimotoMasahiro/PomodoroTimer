@@ -281,4 +281,17 @@ test.describe('YouTube ワイプ表示 (Document PiP)', () => {
     // 表示だけ: クリックは受け付けない
     expect(await badge.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none');
   });
+
+  test('動画のワイプでも、マウスを乗せると出る「非表示」で閉じられる (再生はメインのまま)', async ({ page }) => {
+    await setupYouTubePlaying(page);
+    await page.click('#yt-pip-btn');
+    await expect.poll(async () => (await pipPlayer(page))?.state).toBe(1);
+    await page.locator('#__fake-pip').hover();
+    const close = page.frameLocator('#__fake-pip').locator('.pt-close');
+    await expect.poll(() => close.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+    await close.click();
+    await expect(page.locator('#__fake-pip')).toHaveCount(0);
+    await expect(page.locator('#yt-pip-btn')).toHaveText('ワイプで表示');
+    expect((await mainPlayer(page)).state).toBe(1);
+  });
 });
