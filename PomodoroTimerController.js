@@ -1708,6 +1708,14 @@ function startBreakingTimer() {
 
 }
 
+// アクセス解析 (GA4) にイベントを送る。gtag が読めない環境 (広告ブロック・テスト) では何もしない。
+// timer_start / pomodoro_complete は GA4 側で「キーイベント」にして、実際に使われているかを追う (issue #56)。
+function trackEvent(name, params = {}) {
+    try {
+        if (typeof window.gtag === 'function') window.gtag('event', name, params);
+    } catch (_) { /* 計測の失敗でタイマーを止めない */ }
+}
+
 // リセット
 function resetTimer() {
     status = STATUS_ENUM.INITIAL.rawValue;
@@ -1743,6 +1751,8 @@ function timer() {
                     status = STATUS_ENUM.BREAKING.rawValue;
                     statusElement.textContent = STATUS_ENUM.BREAKING.string;
                 }
+                // 作業を最後までやり切ったときだけ数える (スキップは除く)
+                if (!skipInProgress) trackEvent('pomodoro_complete', { cycle: cycles });
                 if (!skipInProgress) notifyPhaseChange(status);
                 break;
             default:
@@ -1859,6 +1869,10 @@ startButton.addEventListener('click', function () {
     // ステータス→作業中
     status = STATUS_ENUM.WORKING.rawValue;
     statusElement.textContent = STATUS_ENUM.WORKING.string;
+    trackEvent('timer_start', {
+        work_source: workSourceSelect?.value || '',
+        break_source: breakSourceSelect?.value || '',
+    });
 });
 
 pauseButton.addEventListener('click', function () {
@@ -2445,7 +2459,7 @@ function notifyPhaseChange(nextStatus) {
         }
         const n = new Notification(title, {
             body,
-            icon: 'img/favicon.png',
+            icon: 'img/favicon-192.png',
             tag: `pomodoro-phase-${Date.now()}`,
             // タイマー音が鳴るので、OS の通知音は重ねない
             silent: true,

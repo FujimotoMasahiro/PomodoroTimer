@@ -44,6 +44,7 @@ spec 対応表:
 | `<head>` のメタ情報・Voicy の既定 URL | `18-public-defaults`（Voicy 再生も触るなら `02-audio-sources`） |
 | デスクトップ通知（設定スイッチ・フェーズ切替時の通知） | `19-desktop-notifications`（状態機械も触るなら `01-timer-buttons` / `04-timer-drift`） |
 | 状態ごとの色・リング・次のフェーズの案内・タブ名・Space キー（`updatePhaseUI` / `body[data-phase]`） | `21-phase-ui`（状態機械も触るなら `01-timer-buttons` / `04-timer-drift`） |
+| SEO（title / OGP / 構造化データ・`robots.txt` / `sitemap.xml`・画面下の説明文と FAQ）・GA4 イベント（`trackEvent`） | `24-seo`（`<head>` も触るなら `18-public-defaults`） |
 | 拡張アイコンの残り時間表示（`TIMER_STATE` 送信・`extension/timer-icon.js`） | `20-extension-timer-icon`（状態機械も触るなら `01-timer-buttons` / `04-timer-drift`） |
 
 ハマりどころ:
