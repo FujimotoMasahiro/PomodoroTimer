@@ -66,15 +66,14 @@ test.describe('YouTube を再生していない間は動画のワイプを出さ
     expect(await page.evaluate(() => window.__pipRequests)).toBe(1);
   });
 
-  test('一時停止中はタイマーだけのワイプ。小窓の「再開」で動画に戻る', async ({ page }) => {
+  test('一時停止中はタイマーだけのワイプ。再開で動画に戻る', async ({ page }) => {
     await startYouTube(page);
     await page.click('#yt-pip-btn');
     await expectVideoWipe(page);
 
     await page.click('#pause-btn');
     await expectTimerWipe(page);
-    await expect(pip(page).locator('.pt-act')).toHaveText('再開');
-    await pip(page).locator('.pt-act').click();
+    await page.click('#restart-btn');
     await expect(page.locator('#status')).toHaveText('作業中');
     await expectVideoWipe(page);
   });

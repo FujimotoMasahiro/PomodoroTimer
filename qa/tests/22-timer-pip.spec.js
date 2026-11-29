@@ -39,7 +39,7 @@ test.describe('タイマーのワイプ表示 (Document PiP)', () => {
     await expect(page.locator('#timer-pip-btn')).toBeHidden();
   });
 
-  test('ボタンで開くと残り時間・状態を大きく出し、追従する', async ({ page }) => {
+  test('ボタンで開くと残り時間だけを大きく出し、色で状態を示して追従する', async ({ page }) => {
     await page.addInitScript(stubDocumentPip);
     await gotoApp(page);
     const btn = page.locator('#timer-pip-btn');
@@ -49,29 +49,28 @@ test.describe('タイマーのワイプ表示 (Document PiP)', () => {
     await expect(btn).toHaveText('ワイプを閉じる');
 
     await expect(pip(page).locator('.pt-tm')).toHaveText('25:00');
-    await expect(pip(page).locator('.pt-st')).toHaveText('待機中');
     await expect(pip(page).locator('#pt-pip-timer')).toHaveAttribute('data-phase', 'idle');
-    // 残り時間の文字は小窓の高さの 4 割以上 (拡張アイコンより十分大きい)
+    // 状態の文字・プログレスバー・操作ボタンは出さない (状態は色でわかる、#56)
+    await expect(pip(page).locator('#pt-pip-timer')).toHaveText('25:00');
+    await expect(pip(page).locator('#pt-pip-timer button')).toHaveCount(0);
+    // 残り時間の文字は小窓の高さの半分以上 (300x170 の小窓で 85px 以上)
     const fontPx = await pip(page).locator('.pt-tm').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
-    expect(fontPx).toBeGreaterThanOrEqual(60);
+    expect(fontPx).toBeGreaterThanOrEqual(85);
 
-    // 小窓のボタンでスタート → 作業中になり、残り時間が進む
-    await expect(pip(page).locator('.pt-act')).toHaveText('スタート');
-    await pip(page).locator('.pt-act').click();
-    await expect(page.locator('#status')).toHaveText('作業中');
+    // スタート → 作業中の色になり、残り時間が進む
+    await page.click('#start-btn');
     await expect(pip(page).locator('#pt-pip-timer')).toHaveAttribute('data-phase', 'work');
-    await expect(pip(page).locator('.pt-st')).toHaveText('作業中');
     await expect(pip(page).locator('.pt-tm')).toHaveText(/^24:5\d$/, { timeout: 5000 });
     await expect(pip(page).locator('.pt-tm')).toHaveText(await page.locator('#timer').textContent());
 
-    // 小窓のボタンで一時停止 → 再開
-    await expect(pip(page).locator('.pt-act')).toHaveText('一時停止');
-    await pip(page).locator('.pt-act').click();
-    await expect(page.locator('#status')).toHaveText('一時停止中');
+    // 一時停止 → 一時停止の色
+    await page.click('#pause-btn');
     await expect(pip(page).locator('#pt-pip-timer')).toHaveAttribute('data-phase', 'pause');
-    await expect(pip(page).locator('.pt-act')).toHaveText('再開');
-    await pip(page).locator('.pt-act').click();
-    await expect(page.locator('#status')).toHaveText('作業中');
+    const bg = () => pip(page).locator('#pt-pip-timer').evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(await bg()).toBe('rgb(154, 101, 18)');
+    await page.click('#restart-btn');
+    await expect(pip(page).locator('#pt-pip-timer')).toHaveAttribute('data-phase', 'work');
+    expect(await bg()).toBe('rgb(200, 64, 31)');
 
     // 閉じる
     await btn.click();
@@ -91,7 +90,7 @@ test.describe('タイマーのワイプ表示 (Document PiP)', () => {
     await page.click('#start-btn');
     await setVisibility(page, 'hidden');
     await expect(page.locator('#__fake-pip')).toHaveCount(1);
-    await expect(pip(page).locator('.pt-st')).toHaveText('作業中');
+    await expect(pip(page).locator('#pt-pip-timer')).toHaveAttribute('data-phase', 'work');
     await setVisibility(page, 'visible');
     await expect(page.locator('#__fake-pip')).toHaveCount(0);
 
