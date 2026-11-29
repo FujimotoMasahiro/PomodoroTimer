@@ -276,7 +276,7 @@ test.describe('YouTube ワイプ表示 (Document PiP)', () => {
     await expect.poll(async () => (await pipPlayer(page))?.state).toBe(1);
     const badge = page.frameLocator('#__fake-pip').locator('#pt-pip-timer.pt-overlay');
     await expect(badge).toBeVisible();
-    await expect(badge.locator('.pt-st')).toHaveText('作業中');
+    await expect(badge).toHaveAttribute('data-phase', 'work');
     await expect(badge.locator('.pt-tm')).toHaveText(await page.locator('#timer').textContent());
     // 表示だけ: クリックは受け付けない
     expect(await badge.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none');

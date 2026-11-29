@@ -1295,33 +1295,20 @@ html, body { margin: 0; height: 100%; }
 #pt-pip-timer[data-phase="work"] { --ph: #c8401f; }
 #pt-pip-timer[data-phase="break"] { --ph: #1a7d52; }
 #pt-pip-timer[data-phase="pause"] { --ph: #9a6512; }
-#pt-pip-timer .pt-st { font-weight: 600; letter-spacing: .04em; opacity: .92; }
 #pt-pip-timer .pt-tm { font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
-#pt-pip-timer .pt-bar { background: rgba(255,255,255,.28); border-radius: 999px; overflow: hidden; }
-#pt-pip-timer .pt-bar i { display: block; height: 100%; background: #fff; transition: width 1s linear; }
-/* タイマー専用の小窓: 全面を状態色にして、残り時間を窓いっぱいに出す */
+/* タイマー専用の小窓: 全面を状態色にして、残り時間だけを窓いっぱいに出す
+   (作業中 / 休憩中 / 一時停止は色でわかるので文字・バー・ボタンは出さない) */
 #pt-pip-timer.pt-full {
-  height: 100%; display: grid; place-content: center; justify-items: center;
-  gap: 3vh; padding: 4vh 5vw; text-align: center; user-select: none;
+  height: 100%; display: grid; place-items: center; text-align: center; user-select: none;
 }
-#pt-pip-timer.pt-full .pt-st { font-size: max(13px, 9vh); }
-#pt-pip-timer.pt-full .pt-tm { font-size: min(46vh, 29vw); }
-#pt-pip-timer.pt-full .pt-bar { width: 70vw; height: max(4px, 2.6vh); }
-#pt-pip-timer.pt-full .pt-act {
-  font: inherit; font-weight: 600; font-size: max(12px, 7vh); color: var(--ph); background: #fff;
-  border: 0; border-radius: 999px; padding: .3em 1.3em; cursor: pointer;
-}
-#pt-pip-timer.pt-full .pt-act:hover { opacity: .9; }
-#pt-pip-timer.pt-full .pt-act[hidden] { display: none; }
+#pt-pip-timer.pt-full .pt-tm { font-size: min(72vh, 31vw); }
 /* YouTube のワイプに重ねる表示: 左上の小さな札 (クリックは動画側と同じく受け付けない) */
 #pt-pip-timer.pt-overlay {
   position: fixed; left: 8px; top: 8px; z-index: 2; pointer-events: none;
-  display: flex; align-items: baseline; gap: .45em; padding: .25em .6em; border-radius: 10px;
+  padding: .2em .5em; border-radius: 10px;
   font-size: clamp(15px, 8vmin, 44px); background: color-mix(in srgb, var(--ph) 88%, transparent);
   box-shadow: 0 2px 8px rgba(0,0,0,.35);
 }
-#pt-pip-timer.pt-overlay .pt-st { font-size: .5em; }
-#pt-pip-timer.pt-overlay .pt-bar, #pt-pip-timer.pt-overlay .pt-act { display: none; }
 #pt-pip-timer.pt-overlay[data-phase="idle"] { display: none; }
 /* ワイプを閉じるボタン: マウスを乗せたときだけ右上に出す (動画のワイプでも押せる) */
 .pt-close {
@@ -1346,13 +1333,8 @@ function mountTimerPip(doc, mode) {
     const root = doc.createElement('div');
     root.id = 'pt-pip-timer';
     root.className = mode === 'overlay' ? 'pt-overlay' : 'pt-full';
-    root.innerHTML = '<div class="pt-st"></div><div class="pt-tm"></div>'
-        + '<div class="pt-bar"><i></i></div><button type="button" class="pt-act" hidden></button>';
+    root.innerHTML = '<div class="pt-tm"></div>';
     doc.body.appendChild(root);
-    root.querySelector('.pt-act').addEventListener('click', () => {
-        const target = visibleMainTimerButton();
-        if (target) target.click();
-    });
     // ワイプを閉じるボタン (マウスを乗せたときだけ見える)。動画のワイプの上でも押せるよう root の外に置く
     const close = doc.createElement('button');
     close.type = 'button';
@@ -1360,13 +1342,12 @@ function mountTimerPip(doc, mode) {
     close.title = 'ワイプを非表示にする';
     close.innerHTML = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>非表示';
     close.setAttribute('aria-label', 'ワイプを非表示にする');
-    close.addEventListener('click', () => closeWipe());
+    close.addEventListener('click', () => {
+        // 自分で隠したワイプは、ページに戻ってくるまで自動では出し直さない
+        wipeHiddenByUser = true;
+        closeWipe();
+    });
     doc.body.appendChild(close);
-}
-
-// いま押せる開始 / 一時停止 / 再開ボタン (Space キーと同じ選び方)
-function visibleMainTimerButton() {
-    return [startButton, pauseButton, restartButton].find((b) => b && b.style.display !== 'none') || null;
 }
 
 function renderTimerPips() {
@@ -1378,25 +1359,17 @@ function renderTimerPips() {
         if (yw) docs.push(yw.document);
     } catch (_) { /* 読み込み途中 (YOUTUBE_MANAGER 未定義) */ }
     if (!docs.length) return;
-    let phase = 'idle', statusText = '', timeText = '', ratio = 1, action = null;
+    let phase = 'idle', statusText = '', timeText = '';
     try {
         phase = phaseOf(status);
         statusText = statusElement.textContent;
         timeText = timerElement.textContent;
-        const total = phaseTotalSeconds(status);
-        ratio = total > 0 ? Math.min(1, Math.max(0, time / total)) : 1;
-        action = visibleMainTimerButton();
     } catch (_) { return; }
     for (const doc of docs) {
         const root = doc && doc.getElementById('pt-pip-timer');
         if (!root) continue;
         root.dataset.phase = phase;
-        root.querySelector('.pt-st').textContent = statusText;
         root.querySelector('.pt-tm').textContent = timeText;
-        root.querySelector('.pt-bar i').style.width = `${(ratio * 100).toFixed(2)}%`;
-        const act = root.querySelector('.pt-act');
-        act.hidden = !action;
-        if (action) act.textContent = action.textContent.trim();
         doc.title = phase === 'idle' ? 'ポモドーロタイマー' : `${timeText} ${statusText}`;
     }
 }
@@ -1408,6 +1381,7 @@ function isTimerRunning() {
 
 var WIPE_NOTE_FAILED = 'ブラウザの制限で自動では出せませんでした。「ワイプで表示」を押すと確実に出せます。';
 var wipeAutoFailed = false;
+var wipeHiddenByUser = false;
 
 // 「画面を離れたら自動で出す」スイッチ (#wipe-auto) の状態。'auto' / 'manual'
 function getWipeMode() {
@@ -1465,7 +1439,7 @@ function toggleWipe() {
 // 画面を離れたとき (タブ切替・別アプリへ切替) の自動表示
 var wipeAutoOpening = false;
 async function autoOpenWipe() {
-    if (getWipeMode() !== 'auto' || isWipeOpen() || wipeAutoOpening) return;
+    if (getWipeMode() !== 'auto' || isWipeOpen() || wipeAutoOpening || wipeHiddenByUser) return;
     if (!isTimerRunning()) return;
     wipeAutoOpening = true; // blur と visibilitychange が続けて来ても 1 回だけ開く
     try {
@@ -1482,6 +1456,7 @@ function onWipeReturn() {
     YOUTUBE_MANAGER.closeAutoOpenedPip();
     updateWipeNote();
     wipeAutoFailed = false;
+    wipeHiddenByUser = false;
 }
 
 // タイマーのワイプを開いている間に YouTube の再生が始まったら、同じ小窓を動画のワイプにする
