@@ -4,19 +4,65 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ポモドーロタイマー | 無料で使える集中力アップツール</title>
-    <meta name="description" content="登録不要・無料で使えるポモドーロタイマー。25分の作業と5分の休憩を自動で切り替え、作業用BGM・YouTube・Voicy・手元の音楽ファイルを流しながら集中できます。">
+    <title>ポモドーロタイマー | 無料・登録不要のオンライン集中タイマー</title>
+    <meta name="description" content="無料・登録不要ですぐ使えるポモドーロタイマー。25分の作業と5分の休憩を自動でくり返し、作業用BGM・YouTube・Voicy・手元の音楽ファイルを流しながら勉強や仕事に集中できます。PC・スマホのブラウザで使えます。">
     <meta name="theme-color" content="#c8401f">
+    <link rel="canonical" href="https://pomodorotimer.manabicodelab.com/">
     <!-- OGP / SNS で共有されたときの表示 -->
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="ポモドーロタイマー">
-    <meta property="og:title" content="ポモドーロタイマー | 無料で使える集中力アップツール">
-    <meta property="og:description" content="登録不要・無料で使えるポモドーロタイマー。作業用BGM・YouTube・Voicy・手元の音楽ファイルを流しながら集中できます。">
+    <meta property="og:title" content="ポモドーロタイマー | 無料・登録不要のオンライン集中タイマー">
+    <meta property="og:description" content="25分の作業と5分の休憩を自動でくり返す無料のポモドーロタイマー。作業用BGM・YouTube・Voicy・手元の音楽ファイルを流しながら集中できます。">
     <meta property="og:locale" content="ja_JP">
     <meta property="og:url" content="https://pomodorotimer.manabicodelab.com/">
-    <link rel="canonical" href="https://pomodorotimer.manabicodelab.com/">
-    <meta name="twitter:card" content="summary">
-    <link rel="icon" type="image/png" sizes="32x32" href="img/favicon.png">
+    <meta property="og:image" content="https://pomodorotimer.manabicodelab.com/img/ogp.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="ポモドーロタイマー：作業25分・休憩5分を自動でくり返す無料のオンライン集中タイマー">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="ポモドーロタイマー | 無料・登録不要のオンライン集中タイマー">
+    <meta name="twitter:description" content="25分の作業と5分の休憩を自動でくり返す無料のポモドーロタイマー。BGM・YouTube・Voicyを流しながら集中できます。">
+    <meta name="twitter:image" content="https://pomodorotimer.manabicodelab.com/img/ogp.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="img/favicon-192.png">
+    <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+    <!-- 構造化データ (検索結果に「アプリ」「よくある質問」として理解してもらう) -->
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@graph": [
+            {
+                "@type": "WebSite",
+                "@id": "https://pomodorotimer.manabicodelab.com/#website",
+                "url": "https://pomodorotimer.manabicodelab.com/",
+                "name": "ポモドーロタイマー",
+                "inLanguage": "ja"
+            },
+            {
+                "@type": "WebApplication",
+                "@id": "https://pomodorotimer.manabicodelab.com/#app",
+                "name": "ポモドーロタイマー",
+                "url": "https://pomodorotimer.manabicodelab.com/",
+                "description": "無料・登録不要ですぐ使えるポモドーロタイマー。25分の作業と5分の休憩を自動でくり返し、作業用BGM・YouTube・Voicy・手元の音楽ファイルを流しながら勉強や仕事に集中できます。PC・スマホのブラウザで使えます。",
+                "image": "https://pomodorotimer.manabicodelab.com/img/ogp.png",
+                "applicationCategory": "ProductivityApplication",
+                "operatingSystem": "Windows, macOS, Linux, iOS, Android (Web ブラウザ)",
+                "browserRequirements": "JavaScript を有効にした最新の Web ブラウザ",
+                "inLanguage": "ja",
+                "isAccessibleForFree": true,
+                "offers": { "@type": "Offer", "price": "0", "priceCurrency": "JPY" },
+                "featureList": [
+                    "25分の作業と5分の休憩を自動でくり返す",
+                    "4回ごとに長めの休憩",
+                    "作業用BGM・YouTube・Voicy・手元の音楽/動画ファイルの再生",
+                    "残り時間のワイプ表示（ピクチャー・イン・ピクチャー）",
+                    "デスクトップ通知",
+                    "会員登録不要・設定はブラウザに保存"
+                ]
+            }
+        ]
+    }
+    </script>
     <!-- Bootstrap CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <!-- 書体 (DESIGN.md): 日本語は Noto Sans JP、残り時間の数字は Inter -->
@@ -256,6 +302,20 @@
         .settings-heading { font-size: 13px; font-weight: 500; color: var(--pt-muted); letter-spacing: .06em; margin: 22px 0 10px; padding-top: 14px; border-top: 1px solid var(--pt-line); }
         .settings-top + .settings-heading { border-top: 0; padding-top: 0; margin-top: 12px; }
 
+        /* ===== 使い方・よくある質問 (タイマーの下の説明文) ===== */
+        .about { max-width: 960px; margin: 48px auto 0; padding: 32px 0 0; border-top: 1px solid var(--pt-line); color: var(--pt-ink); }
+        .about-title { font-size: 20px; font-weight: 700; margin: 0 0 12px; }
+        .about-faq-title { margin-top: 36px; }
+        .about-lead { color: var(--pt-muted); margin-bottom: 24px; }
+        .about-grid { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+        @media (min-width: 768px) { .about-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+        .about-grid > div { background: var(--pt-surface); border: 1px solid var(--pt-line); border-radius: var(--pt-radius); padding: 20px; }
+        .about h3 { font-size: 16px; font-weight: 700; margin: 0 0 8px; }
+        .about-grid p, .about-grid ol, .about-grid ul { font-size: 14px; color: var(--pt-muted); margin: 0; }
+        .about-grid ol, .about-grid ul { padding-left: 1.2em; }
+        .faq-item { background: var(--pt-surface); border: 1px solid var(--pt-line); border-radius: var(--pt-radius-sm); margin-bottom: 8px; }
+        .faq-item summary { padding: 12px 16px; font-weight: 500; cursor: pointer; }
+        .faq-item p { padding: 0 16px 14px; margin: 0; font-size: 14px; color: var(--pt-muted); }
         .app-footer { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px 20px; padding: 32px 0 16px; font-size: 13px; }
         .app-footer a { color: var(--pt-muted); }
 
@@ -520,6 +580,120 @@
                 </div>
             </div>
         </div>
+
+        <!-- 使い方・よくある質問 (検索エンジンと初めての人向けの説明。タイマーの下に置く) -->
+        <section class="about" aria-labelledby="about-title">
+            <h2 id="about-title" class="about-title">無料のポモドーロタイマーで、勉強や仕事に集中</h2>
+            <p class="about-lead">
+                このページは、登録不要ですぐに使えるオンラインのポモドーロタイマーです。25分の作業と5分の休憩を自動でくり返し、4回ごとに長めの休憩をとります。作業中は作業用BGMや好きな YouTube・Voicy・手元の音楽を流して、休憩になったら音も自動で切り替わります。
+            </p>
+            <div class="about-grid">
+                <div>
+                    <h3>ポモドーロ・テクニックとは</h3>
+                    <p>
+                        「25分集中して、5分休む」を1セットとしてくり返す時間管理術です。終わりの時間が見えているので取りかかりやすく、こまめに休むことで集中力が長持ちします。勉強、資格試験の対策、プログラミング、執筆、家事など、どんな作業にも使えます。
+                    </p>
+                </div>
+                <div>
+                    <h3>使い方</h3>
+                    <ol>
+                        <li>「スタート」を押すと、25分の作業タイマーが始まります。</li>
+                        <li>時間になると音が鳴り、自動で5分の休憩に切り替わります。</li>
+                        <li>4回作業したら、長めの休憩をとりましょう。</li>
+                    </ol>
+                </div>
+                <div>
+                    <h3>このタイマーの特長</h3>
+                    <ul>
+                        <li>無料・会員登録なし</li>
+                        <li>作業用BGM・YouTube・Voicy・手元のファイルを再生</li>
+                        <li>ほかの画面の上に残り時間を出せるワイプ表示</li>
+                        <li>PC でもスマホでもブラウザだけで使える</li>
+                    </ul>
+                </div>
+            </div>
+            <h2 class="about-title about-faq-title">よくある質問</h2>
+                <details class="faq-item">
+                    <summary>ポモドーロタイマーは無料で使えますか？</summary>
+                    <p>はい、すべての機能を無料で使えます。会員登録やログインも不要で、ページを開いて「スタート」を押すだけで始められます。</p>
+                </details>
+                <details class="faq-item">
+                    <summary>ポモドーロ・テクニックとは何ですか？</summary>
+                    <p>25分の作業と5分の休憩を1セットとしてくり返し、4セットごとに長めの休憩をとる時間管理術です。1980年代にフランチェスコ・シリロ氏が考案しました。作業時間を短く区切ることで集中が続きやすく、休憩をはさむことで疲れをためにくくなります。</p>
+                </details>
+                <details class="faq-item">
+                    <summary>作業中に音楽やYouTubeを流せますか？</summary>
+                    <p>はい。「設定」から、作業中と休憩中に流す音を作業用BGM・YouTube・Voicy・手元の音楽や動画ファイル・音なしの中から別々に選べます。作業から休憩へ切り替わると、流れる音も自動で切り替わります。</p>
+                </details>
+                <details class="faq-item">
+                    <summary>スマホでも使えますか？</summary>
+                    <p>はい、iPhone や Android のブラウザでも使えます。アプリのインストールは不要です。画面がスリープしにくいよう、対応ブラウザでは作業中の画面消灯を防ぎます。</p>
+                </details>
+                <details class="faq-item">
+                    <summary>タイマーが終わったことに気づけますか？</summary>
+                    <p>作業と休憩が切り替わるときにタイマー音が鳴ります。「設定」でデスクトップ通知をオンにすると、別のタブやアプリを見ていても通知で知らせます。</p>
+                </details>
+                <details class="faq-item">
+                    <summary>設定や再生リストはどこに保存されますか？</summary>
+                    <p>お使いのブラウザの中だけに保存され、運営者のサーバーには送信されません。次に開いたときも同じ設定で使えます。</p>
+                </details>
+            <script type="application/ld+json">
+{
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+        {
+            "@type": "Question",
+            "name": "ポモドーロタイマーは無料で使えますか？",
+            "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "はい、すべての機能を無料で使えます。会員登録やログインも不要で、ページを開いて「スタート」を押すだけで始められます。"
+            }
+        },
+        {
+            "@type": "Question",
+            "name": "ポモドーロ・テクニックとは何ですか？",
+            "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "25分の作業と5分の休憩を1セットとしてくり返し、4セットごとに長めの休憩をとる時間管理術です。1980年代にフランチェスコ・シリロ氏が考案しました。作業時間を短く区切ることで集中が続きやすく、休憩をはさむことで疲れをためにくくなります。"
+            }
+        },
+        {
+            "@type": "Question",
+            "name": "作業中に音楽やYouTubeを流せますか？",
+            "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "はい。「設定」から、作業中と休憩中に流す音を作業用BGM・YouTube・Voicy・手元の音楽や動画ファイル・音なしの中から別々に選べます。作業から休憩へ切り替わると、流れる音も自動で切り替わります。"
+            }
+        },
+        {
+            "@type": "Question",
+            "name": "スマホでも使えますか？",
+            "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "はい、iPhone や Android のブラウザでも使えます。アプリのインストールは不要です。画面がスリープしにくいよう、対応ブラウザでは作業中の画面消灯を防ぎます。"
+            }
+        },
+        {
+            "@type": "Question",
+            "name": "タイマーが終わったことに気づけますか？",
+            "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "作業と休憩が切り替わるときにタイマー音が鳴ります。「設定」でデスクトップ通知をオンにすると、別のタブやアプリを見ていても通知で知らせます。"
+            }
+        },
+        {
+            "@type": "Question",
+            "name": "設定や再生リストはどこに保存されますか？",
+            "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "お使いのブラウザの中だけに保存され、運営者のサーバーには送信されません。次に開いたときも同じ設定で使えます。"
+            }
+        }
+    ]
+}
+            </script>
+        </section>
 
         <footer class="app-footer">
             <a href="privacy.html">プライバシーポリシー</a>

@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+# 開発・テスト用のファイル (アプリ本体ではない)
+Disallow: /qa/
+
+Sitemap: https://pomodorotimer.manabicodelab.com/sitemap.xml
