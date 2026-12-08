@@ -99,7 +99,8 @@ test.describe('探索: アコーディオンのトグルと状態保存', () => 
     await expect(page.locator('#timer')).toHaveText(/^\d{2}:\d{2}$/);
     await expect(page.locator('#panel-settings')).toHaveClass(/show/);
 
-    await page.locator('#panel-settings-toggle').click();
+    // PC では引き出しがヘッダーの「設定」に重なるので、引き出しの × で閉じる (#60)
+    await page.locator('.settings-top .btn-close').click();
     await expect(page.locator('#panel-settings')).not.toHaveClass(/show/);
     await expect.poll(async () => await savedPanels(page)).toEqual({ settings: false });
   });

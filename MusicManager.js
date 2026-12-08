@@ -846,6 +846,30 @@ export class YouTubeManager {
         }
     }
 
+    /**
+     * 再生リストの中の指定の動画へ切り替える (動画の下のサムネイル列から, #60)。
+     * キューの順番は変えず、そこから先へ順に進む。鳴らしていない間は頭出しだけして、
+     * 次に play() されたときその動画から始まる。
+     */
+    jumpTo(videoId) {
+        if (!videoId) return;
+        const i = this.queue.indexOf(videoId);
+        if (i !== -1) this.currentIndex = i;
+        if (this.currentVideoId === videoId) {
+            if (this._wantPlaying && this.player && typeof this.player.playVideo === 'function') this.player.playVideo();
+            return;
+        }
+        if (this.player && this._wantPlaying && typeof this.player.loadVideoById === 'function') {
+            this._loadVideoWithResume(videoId);
+            return;
+        }
+        if (this.player && typeof this.player.cueVideoById === 'function') {
+            const startSeconds = this.getSavedSeconds(videoId);
+            this.player.cueVideoById(startSeconds > 0 ? { videoId, startSeconds } : videoId);
+        }
+        this.currentVideoId = videoId;
+    }
+
     pause() {
         this._wantPlaying = false;
         if (this.player && typeof this.player.pauseVideo === 'function') {

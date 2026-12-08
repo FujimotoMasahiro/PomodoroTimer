@@ -107,6 +107,7 @@ function loadAudioSourceSettings() {
 }
 
 function saveAudioSourceSettings() {
+    queueMicrotask(renderYouTubeStrip);
     try {
         const data = {
             workSource: workSourceSelect ? workSourceSelect.value : 'bgm',
@@ -952,6 +953,8 @@ function updateActiveSourceDisplay() {
         if (sourceWrappers[key]) sourceWrappers[key].style.display = (key === activeKey) ? 'block' : 'none';
     }
     placeLocalManager(activeKey === 'local');
+    // シアター表示は YouTube を流している間だけ効かせる (#60)
+    document.body.dataset.video = activeKey === 'youtube' ? 'youtube' : '';
     if (activeSourceLabel) activeSourceLabel.textContent = label;
 
     if (activePhaseBadge) {
@@ -2232,6 +2235,9 @@ function updateRingAndTitle(remaining) {
         ring.style.strokeDasharray = String(2 * Math.PI * 46);
         ring.style.strokeDashoffset = String(2 * Math.PI * 46 * (1 - ratio));
     }
+    // シアター表示のバー下端の進捗線用 (経過した割合)
+    document.body.style.setProperty('--pt-elapsed', String(total > 0 ? 1 - Math.min(1, Math.max(0, remaining / total)) : 0));
+    renderYouTubeStrip();
     if (status === undefined || status === STATUS_ENUM.INITIAL.rawValue) {
         document.title = baseTitle();
     } else {
@@ -2300,8 +2306,101 @@ updateVolumeWarning();
 // スマホ・狭い PC では設定がページ下に出るので、開いたらそこまでスクロールする
 document.getElementById('panel-settings')?.addEventListener('shown.bs.collapse', (e) => {
     if (e.target.id !== 'panel-settings') return;
-    if (window.matchMedia('(min-width: 1400px)').matches) return;
+    // PC は右からの引き出しなのでスクロール不要 (#60)
+    if (window.matchMedia('(min-width: 992px)').matches) return;
     e.target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+
+// ---------------------------------------------------------------------------
+// 再生リストのサムネイル列 (動画の下, #60)。今のモードで流す動画を順に並べ、
+// クリックでその動画へ切り替える。並び替え・追加・削除は設定の一覧で行う。
+// var: タイマー表示の更新から初期化前に呼ばれても TDZ で落ちないように
+var ytStripEl = document.getElementById('yt-strip');
+var _ytStripSig = null;
+function renderYouTubeStrip() {
+    if (!ytStripEl) return;
+    const ids = youtubeQueueIds();
+    const sig = ids.join(',');
+    if (sig !== _ytStripSig) {
+        _ytStripSig = sig;
+        ytStripEl.replaceChildren();
+        if (ids.length > 0) {
+            ids.forEach((id, i) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'yt-strip-item';
+                b.dataset.videoId = id;
+                b.setAttribute('role', 'listitem');
+                b.setAttribute('aria-label', `${i + 1} 本目の動画を再生`);
+                const img = document.createElement('img');
+                img.alt = '';
+                img.loading = 'lazy';
+                img.src = `https://img.youtube.com/vi/${id}/mqdefault.jpg`;
+                b.appendChild(img);
+                b.addEventListener('click', () => playYouTubeFromStrip(id));
+                ytStripEl.appendChild(b);
+            });
+            const add = document.createElement('button');
+            add.type = 'button';
+            add.className = 'yt-strip-item yt-strip-add';
+            add.setAttribute('aria-label', '再生リストを編集');
+            add.title = '再生リストを編集';
+            add.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+            add.addEventListener('click', openSettingsPanel);
+            ytStripEl.appendChild(add);
+        }
+    }
+    const cur = YOUTUBE_MANAGER.currentVideoId;
+    ytStripEl.querySelectorAll('.yt-strip-item[data-video-id]').forEach((el) => {
+        const on = el.dataset.videoId === cur;
+        el.classList.toggle('is-current', on);
+        if (on) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current');
+    });
+}
+
+function playYouTubeFromStrip(videoId) {
+    // キューを今のモードの並びにそろえてから切り替える (鳴らしていないときは頭出しだけ)
+    if (isPlayingState() && sourceKind(currentSourceKey) === 'youtube') {
+        YOUTUBE_MANAGER.queue = youtubeQueueIds();
+    }
+    YOUTUBE_MANAGER.jumpTo(videoId);
+    renderYouTubeStrip();
+}
+
+function openSettingsPanel() {
+    const panel = document.getElementById('panel-settings');
+    if (!panel || panel.classList.contains('show')) return;
+    document.getElementById('panel-settings-toggle')?.click();
+}
+
+// 設定の引き出しは Esc で閉じる
+document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const panel = document.getElementById('panel-settings');
+    if (!panel || !panel.classList.contains('show')) return;
+    if (document.querySelector('.modal.show')) return;
+    document.getElementById('panel-settings-toggle')?.click();
+});
+
+// ---------------------------------------------------------------------------
+// シアター表示 (#60): タイマーを上部のバーにして動画を全幅で見せる。オン/オフは保存する。
+const THEATER_KEY = 'pomodoro_theater';
+const theaterBtn = document.getElementById('theater-btn');
+function applyTheater(on) {
+    document.body.classList.toggle('theater', on);
+    if (theaterBtn) {
+        theaterBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        const label = document.getElementById('theater-btn-label');
+        if (label) label.textContent = on ? '通常表示に戻す' : 'シアター表示';
+    }
+}
+let theaterOn = false;
+try { theaterOn = localStorage.getItem(THEATER_KEY) === '1'; } catch (_) { /* 無視 */ }
+applyTheater(theaterOn);
+theaterBtn?.addEventListener('click', () => {
+    theaterOn = !theaterOn;
+    applyTheater(theaterOn);
+    try { localStorage.setItem(THEATER_KEY, theaterOn ? '1' : '0'); } catch (_) { /* 無視 */ }
 });
 
 main();

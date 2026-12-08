@@ -173,8 +173,8 @@
 
         /* ===== 画面構成 (DESIGN.md「余白・形」) =====
            スマホ: タイマー → いま流れている音 → 設定 の 1 カラム。
-           PC (992px〜): 左にタイマー (sticky で常に見える) / 右に音。設定は開いたときだけ音の下に出る。
-           広い PC (1400px〜): 設定は右端の 3 列目に出る。 */
+           PC (992px〜): 左にタイマー (sticky で常に見える) / 右に音。設定は右から重なる引き出しで、
+           開いてもレイアウトを縮めない (動画を大きく見せるため, #60)。 */
         .app-shell {
             max-width: 1600px;
             margin: 0 auto;
@@ -204,11 +204,14 @@
         @media (min-width: 992px) {
             .app-layout { grid-template-columns: 380px minmax(0, 1fr); gap: 24px; }
             .timer-col { grid-row: 1 / span 2; position: sticky; top: 16px; }
-            .settings-col { grid-column: 2; }
-        }
-        @media (min-width: 1400px) {
-            .app-layout:has(#panel-settings.show, #panel-settings.collapsing) { grid-template-columns: 380px minmax(0, 1fr) 360px; }
-            .settings-col { grid-column: 3; grid-row: 1; }
+            .settings-col {
+                position: fixed; top: 0; right: 0; bottom: 0; z-index: 1040;
+                width: min(400px, 100vw); overflow-y: auto; overscroll-behavior: contain;
+                background: var(--pt-surface); border-left: 1px solid var(--pt-line);
+            }
+            .settings-col .accordion-item { border: 0; border-radius: 0; }
+            /* 引き出しは高さアニメーションさせず、すぐ出し入れする */
+            .settings-col .collapsing { transition: none; }
         }
         /* 設定を閉じているときは列ごと消す (空の枠を出さない) */
         .app-layout:not(:has(#panel-settings.show, #panel-settings.collapsing)) .settings-col { display: none; }
@@ -324,6 +327,47 @@
             body[data-phase="work"] .phase-chip::before { animation: none; }
         }
 
+        /* ===== 再生リスト (動画の下のサムネイル列, #60) ===== */
+        .yt-strip { display: flex; gap: 8px; overflow-x: auto; padding: 10px 0 4px; scrollbar-width: thin; }
+        .yt-strip:empty { display: none; }
+        .yt-strip-item {
+            flex: none; width: 112px; aspect-ratio: 16 / 9; padding: 0; border: 2px solid transparent; border-radius: 6px;
+            overflow: hidden; background: var(--pt-chip); cursor: pointer;
+        }
+        .yt-strip-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .yt-strip-item:hover { border-color: var(--pt-line); }
+        .yt-strip-item.is-current { border-color: var(--ph-btn); }
+        .yt-strip-add { display: grid; place-items: center; color: var(--pt-muted); border: 1px dashed var(--pt-line); background: var(--pt-surface); }
+        .yt-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+        .theater-btn { display: none !important; }
+        @media (min-width: 992px) { body[data-video="youtube"] .theater-btn { display: inline-flex !important; } }
+        .theater-btn[aria-pressed="true"] { color: var(--pt-ink); background: var(--pt-chip); }
+
+        /* ===== シアター表示 (#60): タイマーを上部の細いバーにして動画を全幅で見せる =====
+           「シアター表示」を押していて、いま YouTube を流しているとき (PC 幅) だけ効く。 */
+        @media (min-width: 992px) {
+            body.theater[data-video="youtube"] .app-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+            body.theater[data-video="youtube"] .timer-col { grid-row: auto; top: 0; z-index: 10; }
+            body.theater[data-video="youtube"] .timer-card { position: relative; overflow: hidden; }
+            body.theater[data-video="youtube"] .timer-card::after {
+                content: ""; position: absolute; left: 0; bottom: 0; height: 3px;
+                width: calc(var(--pt-elapsed, 0) * 100%); background: var(--ph); transition: width 1s linear;
+            }
+            body.theater[data-video="youtube"] .timer-body { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 10px 20px; }
+            body.theater[data-video="youtube"] .timer-ring { width: auto; aspect-ratio: auto; }
+            body.theater[data-video="youtube"] .timer-ring svg { display: none; }
+            body.theater[data-video="youtube"] .ring-in { position: static; display: flex; align-items: center; gap: 16px; }
+            body.theater[data-video="youtube"] .timer-digits { font-size: 40px; }
+            body.theater[data-video="youtube"] .timer-btns { margin-left: auto; }
+            body.theater[data-video="youtube"] .btn-main { --bs-btn-padding-y: 8px; --bs-btn-font-size: 15px; min-width: 140px; }
+            body.theater[data-video="youtube"] .kbd-hint,
+            body.theater[data-video="youtube"] .wipe-box { display: none !important; }
+            body.theater[data-video="youtube"] #youtubeContainer {
+                width: min(100%, calc((100vh - 200px) * 16 / 9)); max-height: none; margin-inline: auto;
+            }
+            body.theater[data-video="youtube"] .now-playing .np-head { display: none; }
+        }
+
         /* YouTube 動画は列幅いっぱい・16:9。高さは画面に収まる範囲で最大化。
            (PC ではタイマーが左列にあるので、動画の上には重ならない) */
         #youtubeContainer,
@@ -352,6 +396,8 @@
         <header class="app-top">
             <h1 class="app-logo"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="9" fill="#c8401f"/><path d="M12 4c0-1.5 1-2.5 2.5-2.5M9 5.5c1.5-1 4.5-1 6 0" stroke="#1a7d52" stroke-width="2" fill="none" stroke-linecap="round"/></svg><span>ポモドーロタイマー</span><span class="visually-hidden"> - 無料オンラインツール</span></h1>
             <nav class="app-actions" aria-label="メニュー">
+                <!-- シアター表示 (#60)。YouTube を流しているとき (PC 幅) だけ出す -->
+                <button type="button" id="theater-btn" class="btn btn-quiet theater-btn" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/></svg><span id="theater-btn-label">シアター表示</span></button>
                 <button type="button" id="welcome-open-btn" class="btn btn-quiet"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></svg><span>使い方</span></button>
                 <button type="button" id="panel-settings-toggle" class="btn btn-quiet collapsed"
                     data-bs-toggle="collapse" data-bs-target="#panel-settings"
@@ -455,11 +501,13 @@
                         </div>
                         <div id="youtubeWrapper" class="active-source-content" style="display:none;">
                             <div id="youtubeContainer"></div>
-                            <div id="yt-pip-row" class="d-flex flex-wrap align-items-center gap-2 mt-2" style="display:none !important;">
-                                <button type="button" id="yt-pip-btn" class="btn btn-outline-secondary btn-sm">ワイプで表示</button>
-                                <span id="yt-pip-note" class="text-muted small">ワイプには動画と残り時間が出ます。出すタイミングはタイマーの下で選べます。</span>
+                            <!-- 再生リスト (今のモードで流す動画)。クリックでその動画へ切り替える (#60) -->
+                            <div id="yt-strip" class="yt-strip" role="list" aria-label="再生リスト"></div>
+                            <div class="yt-tools">
+                                <div id="yt-pip-row" style="display:none !important;">
+                                    <button type="button" id="yt-pip-btn" class="btn btn-outline-secondary btn-sm">ワイプで表示</button>
+                                </div>
                             </div>
-                            <p class="text-muted small mb-0 mt-2">URL を変更したい場合は右の「YouTube URL」欄から。</p>
                         </div>
                         <div id="localWrapper" class="active-source-content" style="display:none;">
                             <audio id="localAudioPlayer" controls class="w-100" style="display:none;"></audio>

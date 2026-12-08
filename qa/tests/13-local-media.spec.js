@@ -14,6 +14,13 @@
 //    ended は JS から dispatchEvent して「終わったあと」を再現する。
 import { test, expect, gotoApp } from './fixtures.js';
 
+// PC では設定が右からの引き出しで動画・一覧の列に重なる (#60)。
+// 「いま流れている音」カード側の行を押す前に閉じる。
+async function closeSettingsDrawer(page) {
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#panel-settings')).not.toHaveClass(/\bshow\b/);
+}
+
 const AUDIO_FILE = { name: 'track-a.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from([0xff, 0xfb, 0x90, 0x00]) };
 const AUDIO_FILE_2 = { name: 'track-b.m4a', mimeType: 'audio/mp4', buffer: Buffer.from([0x00, 0x00, 0x00, 0x18]) };
 const VIDEO_FILE = { name: 'clip.mp4', mimeType: 'video/mp4', buffer: Buffer.from([0x00, 0x00, 0x00, 0x18]) };
@@ -172,6 +179,7 @@ test.describe('ローカルファイル: 一覧の管理', () => {
     await page.locator('#local-file-input').setInputFiles([AUDIO_FILE, AUDIO_FILE_2, VIDEO_FILE]);
     await expect(rows(page)).toHaveCount(3);
 
+    await closeSettingsDrawer(page);
     await rows(page).nth(1).getByRole('button', { name: '削除' }).click();
 
     await expect(rows(page)).toHaveCount(2);
@@ -394,6 +402,7 @@ test.describe('ローカルファイル: 再度開いたときの一覧の保持
     await page.selectOption('#work-source', 'local');
     await page.locator('#local-add-btn').click();
     await expect(rows(page)).toHaveCount(2);
+    await closeSettingsDrawer(page);
     await rows(page).nth(0).getByRole('button', { name: '削除' }).click();
     await expect(rows(page)).toHaveCount(1);
     await expect.poll(() => savedCount(page)).toBe(1);
@@ -480,6 +489,7 @@ test.describe('ローカルファイル: 再度開いたときの一覧の保持
     await page.selectOption('#work-source', 'local');
     await expect(page.locator('.local-file-row-unlinked')).toHaveCount(1);
 
+    await closeSettingsDrawer(page);
     await rows(page).nth(0).getByRole('button', { name: '選び直す' }).click();
 
     await expect(page.locator('.local-file-row-unlinked')).toHaveCount(0);
