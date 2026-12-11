@@ -2313,7 +2313,8 @@ document.getElementById('panel-settings')?.addEventListener('shown.bs.collapse',
 
 // ---------------------------------------------------------------------------
 // 再生リストのサムネイル列 (動画の下, #60)。今のモードで流す動画を順に並べ、
-// クリックでその動画へ切り替える。並び替え・追加・削除は設定の一覧で行う。
+// クリックでその動画へ切り替える。ドラッグ (タッチは長押し) で並び替えられる (#62)。
+// 追加・削除は設定の一覧で行う。
 // var: タイマー表示の更新から初期化前に呼ばれても TDZ で落ちないように
 var ytStripEl = document.getElementById('yt-strip');
 var _ytStripSig = null;
@@ -2330,14 +2331,20 @@ function renderYouTubeStrip() {
                 b.type = 'button';
                 b.className = 'yt-strip-item';
                 b.dataset.videoId = id;
+                b.dataset.idx = String(i);
                 b.setAttribute('role', 'listitem');
                 b.setAttribute('aria-label', `${i + 1} 本目の動画を再生`);
+                b.title = 'クリックで再生・ドラッグで並び替え';
                 const img = document.createElement('img');
                 img.alt = '';
+                img.draggable = false;
                 img.loading = 'lazy';
                 img.src = `https://img.youtube.com/vi/${id}/mqdefault.jpg`;
                 b.appendChild(img);
-                b.addEventListener('click', () => playYouTubeFromStrip(id));
+                b.addEventListener('click', (e) => {
+                    if (_ytStripSuppressClick) { _ytStripSuppressClick = false; e.preventDefault(); return; }
+                    playYouTubeFromStrip(id);
+                });
                 ytStripEl.appendChild(b);
             });
             const add = document.createElement('button');
@@ -2355,6 +2362,159 @@ function renderYouTubeStrip() {
         const on = el.dataset.videoId === cur;
         el.classList.toggle('is-current', on);
         if (on) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current');
+    });
+}
+
+// ---------------------------------------------------------------------------
+// サムネイル列のドラッグ並び替え (#62)
+// マウスは 6px 動かしたら、タッチは長押し (350ms) でつかむ。普通のスワイプは横スクロールのまま。
+// 離したら設定の一覧の該当行も同じ順に入れ替えて保存し、再生にも反映する
+// (設定一覧でのドラッグと同じく、先頭が変わったときだけ頭から流し直す)。
+var _ytStripDrag = null;
+var _ytStripSuppressClick = false;
+const YT_STRIP_LONGPRESS_MS = 350;
+
+// 今のモードで再生対象になっている一覧の行 (= サムネイル列と同じ並び・同じ数)
+function activeYouTubeRows() {
+    if (!youtubeListContainer) return [];
+    const study = currentYouTubeMode() === 'study';
+    return Array.from(youtubeListContainer.querySelectorAll('.yt-url-row')).filter((row) => {
+        const input = row.querySelector('input[type="url"]');
+        const url = input ? input.value.trim() : '';
+        if (!url || !YOUTUBE_MANAGER.extractVideoId(url)) return false;
+        const check = row.querySelector('.yt-study-check');
+        const isStudy = check ? check.checked : false;
+        return study ? isStudy : !isStudy;
+    });
+}
+
+// order[k] = 新しい k 番目に来る、元の並びでの番号。もう一方のモードの行の位置は動かさない。
+function applyYouTubeStripOrder(order) {
+    const rows = activeYouTubeRows();
+    if (order.length !== rows.length) return;
+    if (order.every((v, k) => v === k)) return;
+    const before = youtubeQueueIds();
+    const marks = rows.map((row) => {
+        const mark = document.createComment('');
+        row.replaceWith(mark);
+        return mark;
+    });
+    marks.forEach((mark, k) => mark.replaceWith(rows[order[k]]));
+    saveAudioSourceSettings();
+    const after = youtubeQueueIds();
+    if (after.join(',') === before.join(',')) return;
+    reorderYouTubeQueue((after[0] || null) !== (before[0] || null));
+}
+
+function ytStripItems() {
+    return ytStripEl ? Array.from(ytStripEl.querySelectorAll('.yt-strip-item[data-video-id]')) : [];
+}
+
+function commitYouTubeStripDom() {
+    const order = ytStripItems().map((el) => Number(el.dataset.idx));
+    applyYouTubeStripOrder(order);
+}
+
+function startYouTubeStripDrag() {
+    const d = _ytStripDrag;
+    if (!d || d.active) return;
+    d.active = true;
+    clearTimeout(d.timer);
+    try { d.item.setPointerCapture(d.pointerId); } catch (_) { /* 無視 */ }
+    d.item.classList.add('is-dragging');
+    ytStripEl.classList.add('is-sorting');
+    if (d.pointerType === 'touch' && navigator.vibrate) { try { navigator.vibrate(10); } catch (_) {} }
+}
+
+function moveYouTubeStripDrag(clientX) {
+    const d = _ytStripDrag;
+    const others = ytStripItems().filter((el) => el !== d.item);
+    const next = others.find((el) => {
+        const r = el.getBoundingClientRect();
+        return clientX < r.left + r.width / 2;
+    });
+    const anchorEl = next || ytStripEl.querySelector('.yt-strip-add');
+    if (anchorEl !== d.item.nextElementSibling) ytStripEl.insertBefore(d.item, anchorEl);
+    // 端に寄せたら列をスクロールする
+    const box = ytStripEl.getBoundingClientRect();
+    const edge = 40;
+    if (clientX < box.left + edge) ytStripEl.scrollLeft -= 12;
+    else if (clientX > box.right - edge) ytStripEl.scrollLeft += 12;
+}
+
+function endYouTubeStripDrag(commit) {
+    const d = _ytStripDrag;
+    _ytStripDrag = null;
+    if (!d) return;
+    clearTimeout(d.timer);
+    if (!d.active) return;
+    d.item.classList.remove('is-dragging');
+    ytStripEl.classList.remove('is-sorting');
+    _ytStripSuppressClick = true;
+    setTimeout(() => { _ytStripSuppressClick = false; }, 400);
+    if (commit) commitYouTubeStripDom();
+    else { _ytStripSig = null; renderYouTubeStrip(); }
+}
+
+if (ytStripEl) {
+    ytStripEl.addEventListener('pointerdown', (e) => {
+        const item = e.target.closest('.yt-strip-item[data-video-id]');
+        if (!item || (e.pointerType === 'mouse' && e.button !== 0)) return;
+        endYouTubeStripDrag(false);
+        _ytStripDrag = {
+            item, pointerId: e.pointerId, pointerType: e.pointerType,
+            startX: e.clientX, startY: e.clientY, active: false, timer: null,
+        };
+        if (e.pointerType !== 'mouse') {
+            _ytStripDrag.timer = setTimeout(startYouTubeStripDrag, YT_STRIP_LONGPRESS_MS);
+        }
+    });
+    ytStripEl.addEventListener('pointermove', (e) => {
+        const d = _ytStripDrag;
+        if (!d || e.pointerId !== d.pointerId) return;
+        if (!d.active) {
+            const dist = Math.hypot(e.clientX - d.startX, e.clientY - d.startY);
+            if (d.pointerType === 'mouse') {
+                if (dist > 6) startYouTubeStripDrag();
+                else return;
+            } else {
+                // 長押しの前に指が動いた = スクロールしたい
+                if (dist > 10) endYouTubeStripDrag(false);
+                return;
+            }
+        }
+        e.preventDefault();
+        moveYouTubeStripDrag(e.clientX);
+    });
+    ytStripEl.addEventListener('pointerup', (e) => {
+        if (_ytStripDrag && e.pointerId === _ytStripDrag.pointerId) endYouTubeStripDrag(true);
+    });
+    ytStripEl.addEventListener('pointercancel', (e) => {
+        if (_ytStripDrag && e.pointerId === _ytStripDrag.pointerId) endYouTubeStripDrag(true);
+    });
+    // つかんでいる間はタッチでページ / 列がスクロールしないようにする
+    ytStripEl.addEventListener('touchmove', (e) => {
+        if (_ytStripDrag && _ytStripDrag.active) e.preventDefault();
+    }, { passive: false });
+    // 長押しで出る画像メニューを抑える
+    ytStripEl.addEventListener('contextmenu', (e) => {
+        if (e.target.closest('.yt-strip-item[data-video-id]')) e.preventDefault();
+    });
+    // キーボード: Alt + ← / → で 1 つずつ動かす
+    ytStripEl.addEventListener('keydown', (e) => {
+        if (!e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+        const item = e.target.closest('.yt-strip-item[data-video-id]');
+        if (!item) return;
+        const items = ytStripItems();
+        const from = items.indexOf(item);
+        const to = from + (e.key === 'ArrowLeft' ? -1 : 1);
+        if (to < 0 || to >= items.length) return;
+        e.preventDefault();
+        const order = items.map((el) => Number(el.dataset.idx));
+        [order[from], order[to]] = [order[to], order[from]];
+        applyYouTubeStripOrder(order);
+        renderYouTubeStrip();
+        ytStripItems()[to]?.focus();
     });
 }
 
