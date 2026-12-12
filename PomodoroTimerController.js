@@ -2334,15 +2334,24 @@ function renderYouTubeStrip() {
                 b.dataset.idx = String(i);
                 b.setAttribute('role', 'listitem');
                 b.setAttribute('aria-label', `${i + 1} 本目の動画を再生`);
-                b.title = 'クリックで再生・ドラッグで並び替え';
+                b.title = 'クリックで再生・ドラッグで並び替え・Delete で削除';
                 const img = document.createElement('img');
                 img.alt = '';
                 img.draggable = false;
                 img.loading = 'lazy';
                 img.src = `https://img.youtube.com/vi/${id}/mqdefault.jpg`;
                 b.appendChild(img);
+                // 右上角の ✕ (マウスオーバーで出る)。ボタンの中にボタンは置けないので span にし、
+                // キーボードでは Delete / Backspace で同じ削除ができる (#64)
+                const del = document.createElement('span');
+                del.className = 'yt-strip-del';
+                del.setAttribute('aria-hidden', 'true');
+                del.title = '再生リストから削除';
+                del.innerHTML = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+                b.appendChild(del);
                 b.addEventListener('click', (e) => {
                     if (_ytStripSuppressClick) { _ytStripSuppressClick = false; e.preventDefault(); return; }
+                    if (e.target.closest('.yt-strip-del')) { removeYouTubeFromStrip(Number(b.dataset.idx)); return; }
                     playYouTubeFromStrip(id);
                 });
                 ytStripEl.appendChild(b);
@@ -2406,6 +2415,18 @@ function applyYouTubeStripOrder(order) {
     reorderYouTubeQueue((after[0] || null) !== (before[0] || null));
 }
 
+// サムネイルの ✕: 設定の一覧から該当行を消す (設定一覧の ✕ と同じ処理)。
+// 流している動画を消したら、次の動画へ進む (scheduleUrlRefresh が今の一覧で流し直す)。
+function removeYouTubeFromStrip(idx) {
+    const row = activeYouTubeRows()[idx];
+    if (!row) return;
+    row.remove();
+    ensureTrailingEmpty();
+    saveAudioSourceSettings();
+    scheduleUrlRefresh();
+    renderYouTubeStrip();
+}
+
 function ytStripItems() {
     return ytStripEl ? Array.from(ytStripEl.querySelectorAll('.yt-strip-item[data-video-id]')) : [];
 }
@@ -2460,6 +2481,7 @@ if (ytStripEl) {
     ytStripEl.addEventListener('pointerdown', (e) => {
         const item = e.target.closest('.yt-strip-item[data-video-id]');
         if (!item || (e.pointerType === 'mouse' && e.button !== 0)) return;
+        if (e.target.closest('.yt-strip-del')) return; // ✕ からはドラッグを始めない
         endYouTubeStripDrag(false);
         _ytStripDrag = {
             item, pointerId: e.pointerId, pointerType: e.pointerType,
@@ -2499,6 +2521,17 @@ if (ytStripEl) {
     // 長押しで出る画像メニューを抑える
     ytStripEl.addEventListener('contextmenu', (e) => {
         if (e.target.closest('.yt-strip-item[data-video-id]')) e.preventDefault();
+    });
+    // キーボード: Delete / Backspace で削除し、隣のサムネイルへフォーカスを移す
+    ytStripEl.addEventListener('keydown', (e) => {
+        if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+        const item = e.target.closest('.yt-strip-item[data-video-id]');
+        if (!item) return;
+        e.preventDefault();
+        const pos = ytStripItems().indexOf(item);
+        removeYouTubeFromStrip(Number(item.dataset.idx));
+        const rest = ytStripItems();
+        (rest[Math.min(pos, rest.length - 1)] || ytStripEl.querySelector('.yt-strip-add'))?.focus();
     });
     // キーボード: Alt + ← / → で 1 つずつ動かす
     ytStripEl.addEventListener('keydown', (e) => {

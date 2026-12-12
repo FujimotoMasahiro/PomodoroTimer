@@ -328,14 +328,25 @@
         }
 
         /* ===== 再生リスト (動画の下のサムネイル列, #60) ===== */
-        .yt-strip { display: flex; gap: 8px; overflow-x: auto; padding: 10px 0 4px; scrollbar-width: thin; }
+        .yt-strip { display: flex; gap: 8px; overflow-x: auto; padding: 10px 10px 4px 0; scrollbar-width: thin; }
         .yt-strip:empty { display: none; }
         .yt-strip-item {
             flex: none; width: 112px; aspect-ratio: 16 / 9; padding: 0; border: 2px solid transparent; border-radius: 6px;
             overflow: hidden; background: var(--pt-chip); cursor: pointer;
         }
-        .yt-strip-item[data-video-id] { touch-action: pan-x; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-        .yt-strip-item img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+        /* ✕ を右上角にはみ出させるため、動画のサムネイルは角丸を画像側で切る (#64) */
+        .yt-strip-item[data-video-id] { position: relative; overflow: visible; touch-action: pan-x; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+        .yt-strip-item img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; border-radius: 4px; }
+        .yt-strip-del {
+            position: absolute; top: -9px; right: -9px; width: 18px; height: 18px; border-radius: 50%;
+            display: grid; place-items: center; color: #fff; background: var(--pt-ink);
+            box-shadow: 0 0 0 1.5px var(--pt-surface); opacity: 0; pointer-events: none; transition: opacity .12s;
+        }
+        .yt-strip-del:hover { background: var(--pt-work); }
+        .yt-strip-item:hover .yt-strip-del, .yt-strip-item:focus-visible .yt-strip-del { opacity: 1; pointer-events: auto; }
+        .yt-strip.is-sorting .yt-strip-del { opacity: 0 !important; pointer-events: none !important; }
+        /* マウスが無い端末 (スマホ等) は常に出す */
+        @media (hover: none) { .yt-strip-item[data-video-id] .yt-strip-del { opacity: 1; pointer-events: auto; } }
         .yt-strip.is-sorting { cursor: grabbing; }
         .yt-strip.is-sorting .yt-strip-item { cursor: grabbing; }
         .yt-strip-item.is-dragging { opacity: .85; transform: translateY(-3px) scale(1.04); border-color: var(--ph-btn); box-shadow: 0 6px 16px rgba(0,0,0,.18); }

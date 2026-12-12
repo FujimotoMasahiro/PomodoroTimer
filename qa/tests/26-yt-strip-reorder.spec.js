@@ -130,3 +130,61 @@ test.describe('サムネイル列のドラッグ並べ替え (#62)', () => {
     expect(await savedIds(page)).toEqual([IDS[1], S, IDS[2], IDS[0]]);
   });
 });
+
+// サムネイル右上の ✕ で削除する (#64)
+test.describe('サムネイルの ✕ で削除 (#64)', () => {
+  test('✕ はマウスを乗せたときだけ出て、角に中心が来る。押すと一覧・保存から消え、再生は始まらない', async ({ page }) => {
+    await open(page, IDS.map((id) => ({ url: url(id), study: false })));
+    const items = page.locator('#yt-strip .yt-strip-item[data-video-id]');
+    const del = items.nth(1).locator('.yt-strip-del');
+    await expect(del).toHaveCSS('opacity', '0');
+    await items.nth(1).hover();
+    await expect(del).toHaveCSS('opacity', '1');
+    const ib = await items.nth(1).boundingBox();
+    const db = await del.boundingBox();
+    expect(Math.abs(db.x + db.width / 2 - (ib.x + ib.width))).toBeLessThanOrEqual(2);
+    expect(Math.abs(db.y + db.height / 2 - ib.y)).toBeLessThanOrEqual(2);
+
+    await del.click();
+    await expect.poll(() => stripIds(page)).toEqual([IDS[0], IDS[2]]);
+    expect(await savedIds(page)).toEqual([IDS[0], IDS[2]]);
+    expect(await mainVideoId(page)).toBeNull();
+  });
+
+  test('✕ からはドラッグが始まらない', async ({ page }) => {
+    await open(page, IDS.map((id) => ({ url: url(id), study: false })));
+    const items = page.locator('#yt-strip .yt-strip-item[data-video-id]');
+    await items.nth(0).hover();
+    const db = await items.nth(0).locator('.yt-strip-del').boundingBox();
+    const b2 = await items.nth(2).boundingBox();
+    await page.mouse.move(db.x + db.width / 2, db.y + db.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b2.x + b2.width * 0.8, b2.y + b2.height / 2, { steps: 10 });
+    await page.mouse.up();
+    await expect.poll(() => stripIds(page)).toEqual(IDS);
+  });
+
+  test('再生中の動画を消すと次の動画へ進む', async ({ page }) => {
+    await open(page, IDS.map((id) => ({ url: url(id), study: false })));
+    await page.click('#start-btn');
+    await expect.poll(() => mainVideoId(page)).toBe(IDS[0]);
+    const first = page.locator('#yt-strip .yt-strip-item[data-video-id]').first();
+    await first.hover();
+    await first.locator('.yt-strip-del').click();
+    await expect.poll(() => stripIds(page)).toEqual([IDS[1], IDS[2]]);
+    await expect.poll(() => mainVideoId(page)).toBe(IDS[1]);
+  });
+
+  test('Delete キーでも消せる。勉強用の動画は残る', async ({ page }) => {
+    const S = 'sssssssssss';
+    await open(page, [
+      { url: url(IDS[0]), study: false },
+      { url: url(S), study: true },
+      { url: url(IDS[1]), study: false },
+    ]);
+    await page.locator('#yt-strip .yt-strip-item[data-video-id]').nth(1).focus();
+    await page.keyboard.press('Delete');
+    await expect.poll(() => stripIds(page)).toEqual([IDS[0]]);
+    expect(await savedIds(page)).toEqual([IDS[0], S]);
+  });
+});
