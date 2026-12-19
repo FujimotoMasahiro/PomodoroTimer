@@ -2595,6 +2595,17 @@ theaterBtn?.addEventListener('click', () => {
     applyTheater(theaterOn);
     try { localStorage.setItem(THEATER_KEY, theaterOn ? '1' : '0'); } catch (_) { /* 無視 */ }
 });
+// t キーでシアター表示を切り替える (#66。YouTube と同じキー)。ボタンが出ているとき
+// (YouTube を流していて PC 幅) だけ効く。入力欄では文字入力を優先する。
+document.addEventListener('keydown', (e) => {
+    if (e.key !== 't' && e.key !== 'T') return;
+    if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+    const t = e.target;
+    if (t && t.closest && t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], .modal.show')) return;
+    if (!theaterBtn || theaterBtn.offsetParent === null) return;
+    e.preventDefault();
+    theaterBtn.click();
+});
 
 main();
 updatePhaseUI();

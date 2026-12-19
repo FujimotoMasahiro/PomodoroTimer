@@ -358,10 +358,19 @@
         @media (min-width: 992px) { body[data-video="youtube"] .theater-btn { display: inline-flex !important; } }
         .theater-btn[aria-pressed="true"] { color: var(--pt-ink); background: var(--pt-chip); }
 
-        /* ===== シアター表示 (#60): タイマーを上部の細いバーにして動画を全幅で見せる =====
-           「シアター表示」を押していて、いま YouTube を流しているとき (PC 幅) だけ効く。 */
+        /* ===== シアター表示 (#60, #66): YouTube のシアターモードのように、ヘッダーのすぐ下へ
+           画面の横幅いっぱい (黒帯) で動画を出し、その下にタイマーのバーと再生リストを並べる。
+           「シアター表示」(または t キー) がオンで、いま YouTube を流しているとき (PC 幅) だけ効く。
+           動画の iframe は動かすと読み込み直しになるので DOM は動かさず、display: contents で
+           入れ子を外して .app-layout のグリッドの中で並べ替える。 */
         @media (min-width: 992px) {
+            body.theater[data-video="youtube"] { overflow-x: clip; }
             body.theater[data-video="youtube"] .app-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+            body.theater[data-video="youtube"] .main-col,
+            body.theater[data-video="youtube"] .now-playing,
+            body.theater[data-video="youtube"] .now-playing > .card-body,
+            body.theater[data-video="youtube"] #youtubeWrapper { display: contents !important; }
+            body.theater[data-video="youtube"] #welcome-guide { order: 1; }
             body.theater[data-video="youtube"] .timer-col { grid-row: auto; top: 0; z-index: 10; }
             body.theater[data-video="youtube"] .timer-card { position: relative; overflow: hidden; }
             body.theater[data-video="youtube"] .timer-card::after {
@@ -377,9 +386,15 @@
             body.theater[data-video="youtube"] .btn-main { --bs-btn-padding-y: 8px; --bs-btn-font-size: 15px; min-width: 140px; }
             body.theater[data-video="youtube"] .kbd-hint,
             body.theater[data-video="youtube"] .wipe-box { display: none !important; }
+            /* 横幅は画面いっぱい (左右の余白を打ち消す)。高さは 16:9 だが、下のタイマーのバーが
+               スクロールせずに見えるところまでに抑える。余った左右は YouTube と同じく黒帯 */
             body.theater[data-video="youtube"] #youtubeContainer {
-                width: min(100%, calc((100vh - 200px) * 16 / 9)); max-height: none; margin-inline: auto;
+                order: -1; width: 100vw; margin-inline: calc(50% - 50vw); margin-top: -6px;
+                aspect-ratio: auto; height: min(56.25vw, calc(100vh - 190px)); min-height: 360px; max-height: none;
+                background: #000;
             }
+            body.theater[data-video="youtube"] .yt-strip { padding-top: 0; }
+            body.theater[data-video="youtube"] .yt-tools { margin-top: -8px; }
             body.theater[data-video="youtube"] .now-playing .np-head { display: none; }
         }
 
@@ -412,7 +427,7 @@
             <h1 class="app-logo"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="9" fill="#c8401f"/><path d="M12 4c0-1.5 1-2.5 2.5-2.5M9 5.5c1.5-1 4.5-1 6 0" stroke="#1a7d52" stroke-width="2" fill="none" stroke-linecap="round"/></svg><span>ポモドーロタイマー</span><span class="visually-hidden"> - 無料オンラインツール</span></h1>
             <nav class="app-actions" aria-label="メニュー">
                 <!-- シアター表示 (#60)。YouTube を流しているとき (PC 幅) だけ出す -->
-                <button type="button" id="theater-btn" class="btn btn-quiet theater-btn" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/></svg><span id="theater-btn-label">シアター表示</span></button>
+                <button type="button" id="theater-btn" class="btn btn-quiet theater-btn" aria-pressed="false" title="シアター表示 (t)" aria-keyshortcuts="t"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/></svg><span id="theater-btn-label">シアター表示</span></button>
                 <button type="button" id="welcome-open-btn" class="btn btn-quiet"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></svg><span>使い方</span></button>
                 <button type="button" id="panel-settings-toggle" class="btn btn-quiet collapsed"
                     data-bs-toggle="collapse" data-bs-target="#panel-settings"

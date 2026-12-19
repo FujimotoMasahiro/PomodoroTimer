@@ -96,4 +96,42 @@ test.describe('動画を大きく見せるレイアウト (#60)', () => {
     await page.selectOption('#work-source', 'bgm');
     await expect(page.locator('.timer-ring svg')).toBeVisible();
   });
+
+  test('t キーでシアター表示を切り替え、動画が画面の横幅いっぱい・タイマーのバーがその下に出る (#66)', async ({ page }) => {
+    await openWithYouTube(page, { openSettings: false });
+    await page.keyboard.press('t');
+    await expect(page.locator('#theater-btn')).toHaveAttribute('aria-pressed', 'true');
+    const video = await page.locator('#youtubeContainer').boundingBox();
+    expect(Math.round(video.x)).toBe(0);
+    expect(Math.round(video.width)).toBe(1470);
+    // 動画はヘッダーのすぐ下、タイマーのバーは動画の下で、スクロールせずに見える
+    const header = await page.locator('.app-top').boundingBox();
+    const timer = await page.locator('.timer-card').boundingBox();
+    expect(video.y).toBeLessThan(header.y + header.height + 20);
+    expect(timer.y).toBeGreaterThan(video.y + video.height - 1);
+    expect(timer.y + timer.height).toBeLessThanOrEqual(900);
+    // 横スクロールは出ない
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1470);
+
+    // 入力欄の中では文字入力を優先して切り替えない
+    await page.locator('#panel-settings-toggle').click();
+    const input = page.locator('#youtube-url-list .yt-url-row input[type="url"]').last();
+    await input.click();
+    await page.keyboard.press('t');
+    await expect(page.locator('#theater-btn')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Escape');
+    await page.locator('body').click({ position: { x: 5, y: 890 } });
+
+    await page.keyboard.press('t');
+    await expect(page.locator('#theater-btn')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('.timer-ring svg')).toBeVisible();
+  });
+
+  test('YouTube を流していないときは t キーで何も変わらない (#66)', async ({ page }) => {
+    await page.setViewportSize({ width: 1470, height: 900 });
+    await gotoApp(page, { openSettings: false });
+    await page.keyboard.press('t');
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('pomodoro_theater'))).toBe(null);
+    await expect(page.locator('body')).not.toHaveClass(/theater/);
+  });
 });
