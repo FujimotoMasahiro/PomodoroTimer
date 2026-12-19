@@ -134,4 +134,22 @@ test.describe('動画を大きく見せるレイアウト (#60)', () => {
     await expect.poll(() => page.evaluate(() => localStorage.getItem('pomodoro_theater'))).toBe(null);
     await expect(page.locator('body')).not.toHaveClass(/theater/);
   });
+
+  test('スマホ幅でもシアター表示ボタンと t キーが効き、動画が横幅いっぱいになる (#66)', async ({ page }) => {
+    await openWithYouTube(page, { openSettings: false });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('#theater-btn')).toBeVisible();
+    await page.keyboard.press('t');
+    await expect(page.locator('#theater-btn')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.timer-ring svg')).toBeHidden();
+    const video = await page.locator('#youtubeContainer').boundingBox();
+    expect(Math.round(video.x)).toBe(0);
+    expect(Math.round(video.width)).toBe(390);
+    const timer = await page.locator('.timer-card').boundingBox();
+    expect(timer.y).toBeGreaterThan(video.y + video.height - 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await page.click('#theater-btn');
+    await expect(page.locator('#theater-btn')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('.timer-ring svg')).toBeVisible();
+  });
 });
