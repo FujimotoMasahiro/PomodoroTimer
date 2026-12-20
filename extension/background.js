@@ -1,34 +1,66 @@
 importScripts('timer-icon.js');
 
 // 拡張アイコンクリック時のメイン処理。
-// アクティブタブが PomodoroTimer なら、開いている全 YouTube watch タブの URL を
+// PomodoroTimer のタブを全ウィンドウ (インストールしたアプリの窓を含む) から探し、
+// 全ウィンドウで開いている YouTube watch タブの URL を
 // ページ側フック window.PomodoroTimer.addYouTubeUrls() に渡し、追加成功した
 // 場合は対象の YouTube タブを閉じる。
-chrome.action.onClicked.addListener(async (tab) => {
-    if (!tab || !tab.id) return;
+//
+// タイマーをアプリ (別ウィンドウ) として開いていると、アイコンを押したウィンドウの
+// アクティブタブは YouTube 等になる。そのためアクティブタブに限らずタイマーを探す (#69)。
 
-    // 1. アクティブタブが PomodoroTimer かをフックの存在で判定。
-    //    フック window.PomodoroTimer.addYouTubeUrls はページ側スクリプトが
-    //    MAIN world に立てているため、executeScript も world:'MAIN' で実行しないと
-    //    isolated world の別 window が返ってきてフックが見えず誤判定する。
-    let isPomodoroTab = false;
+// PomodoroTimer のページ。manifest の content_scripts / host_permissions と揃えること。
+const POMODORO_URL_PATTERNS = [
+    'https://pomodorotimer.manabicodelab.com/*',
+    'https://fujimotomasahiro.github.io/PomodoroTimer/*',
+    'http://localhost:5500/*',
+    'http://127.0.0.1:5500/*',
+];
+
+// タブが PomodoroTimer か (フック window.PomodoroTimer.addYouTubeUrls があるか) を判定する。
+// フックはページ側スクリプトが MAIN world に立てているため、executeScript も
+// world:'MAIN' で実行しないと isolated world の別 window が返ってきてフックが見えず誤判定する。
+async function hasPomodoroHook(tabId) {
     try {
         const [result] = await chrome.scripting.executeScript({
-            target: { tabId: tab.id },
+            target: { tabId },
             world: 'MAIN',
             func: () => typeof window?.PomodoroTimer?.addYouTubeUrls === 'function',
         });
-        isPomodoroTab = !!(result && result.result);
+        return !!(result && result.result);
     } catch (_) {
-        // chrome:// 等 executeScript が拒否されるケース
+        return false; // chrome:// 等 executeScript が拒否されるケース
     }
+}
 
-    if (!isPomodoroTab) {
-        notify('PomodoroTimer タブをアクティブにしてから拡張アイコンを押してください。');
+// 取り込み先の PomodoroTimer タブを決める。
+// 1) アイコンを押したウィンドウのアクティブタブがタイマーならそれ
+// 2) それ以外は全ウィンドウのタイマーのうち、表示中 → 最後に触った順で最初のもの
+async function findPomodoroTab(clickedTab) {
+    if (clickedTab && clickedTab.id && await hasPomodoroHook(clickedTab.id)) return clickedTab;
+
+    let tabs = [];
+    try {
+        tabs = await chrome.tabs.query({ url: POMODORO_URL_PATTERNS });
+    } catch (_) { /* 無視 */ }
+    tabs.sort((a, b) => (Number(b.active) - Number(a.active))
+        || ((b.lastAccessed || 0) - (a.lastAccessed || 0)));
+    for (const t of tabs) {
+        if (clickedTab && t.id === clickedTab.id) continue;
+        if (await hasPomodoroHook(t.id)) return t;
+    }
+    return null;
+}
+
+async function collectYouTubeTabs(clickedTab) {
+    // 1. 取り込み先の PomodoroTimer タブを全ウィンドウから探す
+    const tab = await findPomodoroTab(clickedTab);
+    if (!tab) {
+        notify('PomodoroTimer が見つかりませんでした。タイマーを開いてから拡張アイコンを押してください。');
         return;
     }
 
-    // 2. YouTube watch / shorts タブを列挙
+    // 2. 全ウィンドウの YouTube watch / shorts タブを列挙
     const ytTabs = await chrome.tabs.query({
         url: [
             '*://www.youtube.com/watch*',
@@ -68,7 +100,9 @@ chrome.action.onClicked.addListener(async (tab) => {
     } else {
         notify('追加できる新規 URL がありませんでした (重複/無効)。');
     }
-});
+}
+
+chrome.action.onClicked.addListener(collectYouTubeTabs);
 
 function notify(message) {
     try {

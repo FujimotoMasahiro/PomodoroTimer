@@ -47,6 +47,7 @@ spec 対応表:
 | 動画まわりのレイアウト（設定の引き出し・再生リストのサムネイル列 `#yt-strip`・シアター表示 `body.theater` / `pomodoro_theater` / t キー） | `25-video-layout` / `26-yt-strip-reorder`（サムネイル列のドラッグ並べ替え）/ `_explore-newfeatures`（ローカルの一覧も触るなら `13-local-media`） |
 | SEO（title / OGP / 構造化データ・`robots.txt` / `sitemap.xml`・画面下の説明文と FAQ）・GA4 イベント（`trackEvent`） | `24-seo`（`<head>` も触るなら `18-public-defaults`） |
 | 拡張アイコンの残り時間表示（`TIMER_STATE` 送信・`extension/timer-icon.js`） | `20-extension-timer-icon`（状態機械も触るなら `01-timer-buttons` / `04-timer-drift`） |
+| 拡張アイコンの YouTube タブ取り込み（`extension/background.js` の `collectYouTubeTabs`・全ウィンドウ / アプリ窓のタイマー探索） | `27-extension-all-windows`（実際の `extension/` を読み込む。ページ側フックも触るなら `03-youtube-queue`） |
 
 ハマりどころ:
 - 設定は**選んでいる音源の分だけ**表示する。spec で Voicy URL / YouTube 一覧 /
