@@ -1300,7 +1300,7 @@ html, body { margin: 0; height: 100%; }
 #pt-pip-timer[data-phase="pause"] { --ph: #9a6512; }
 #pt-pip-timer .pt-tm { font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
 /* タイマー専用の小窓: 全面を状態色にして、残り時間だけを窓いっぱいに出す
-   (作業中 / 休憩中 / 一時停止は色でわかるので文字・バー・ボタンは出さない) */
+   (作業中 / 休憩中 / 一時停止は色でわかるので文字・バーは出さない) */
 #pt-pip-timer.pt-full {
   height: 100%; display: grid; place-items: center; text-align: center; user-select: none;
 }
@@ -1325,7 +1325,22 @@ html, body { margin: 0; height: 100%; }
 .pt-close svg { width: 12px; height: 12px; }
 body:hover .pt-close, .pt-close:focus-visible { opacity: 1; pointer-events: auto; }
 .pt-close:hover { background: rgba(0,0,0,.8); }
+/* 一時停止 / 再開の切り替え: 右下に半透明で常に出す。動画とタイマーで中身が入れ替わっても同じ位置に置く */
+.pt-toggle {
+  position: fixed; right: 8px; bottom: 8px; z-index: 3;
+  width: clamp(30px, 18vmin, 56px); height: clamp(30px, 18vmin, 56px);
+  display: grid; place-items: center; padding: 0; box-sizing: border-box;
+  color: #fff; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.45); border-radius: 50%;
+  cursor: pointer; opacity: .6; transition: opacity .15s, background .15s;
+}
+.pt-toggle svg { width: 50%; height: 50%; }
+.pt-toggle:hover, .pt-toggle:focus-visible { opacity: 1; background: rgba(0,0,0,.65); }
+.pt-toggle:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) { .pt-close, .pt-toggle { transition: none; } }
 `;
+
+var WIPE_ICON_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg>';
+var WIPE_ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>';
 
 // 小窓の document にタイマー表示を作る。mode: 'full' (タイマー専用) / 'overlay' (YouTube に重ねる)
 function mountTimerPip(doc, mode) {
@@ -1351,6 +1366,22 @@ function mountTimerPip(doc, mode) {
         closeWipe();
     });
     doc.body.appendChild(close);
+    // 一時停止 / 再開ボタン。アイコンと名前は renderTimerPips が状態に合わせて入れる
+    const toggle = doc.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'pt-toggle';
+    toggle.addEventListener('click', () => pressMainButton());
+    doc.body.appendChild(toggle);
+}
+
+function renderWipeToggle(doc, phase) {
+    const btn = doc.querySelector('.pt-toggle');
+    if (!btn) return;
+    const label = phase === 'idle' ? 'スタート' : phase === 'pause' ? '再開' : '一時停止';
+    if (btn.title === label) return; // 毎秒呼ばれるので、変わったときだけ書き換える
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+    btn.innerHTML = label === '一時停止' ? WIPE_ICON_PAUSE : WIPE_ICON_PLAY;
 }
 
 function renderTimerPips() {
@@ -1373,6 +1404,7 @@ function renderTimerPips() {
         if (!root) continue;
         root.dataset.phase = phase;
         root.querySelector('.pt-tm').textContent = timeText;
+        renderWipeToggle(doc, phase);
         doc.title = phase === 'idle' ? 'ポモドーロタイマー' : `${timeText} ${statusText}`;
     }
 }
@@ -2278,16 +2310,21 @@ function updatePhaseUI() {
     else updateRingAndTitle(time);
 }
 
+// いま出ている主ボタン (スタート / 一時停止 / 再開) を押す。Space キーとワイプのボタンで使う
+function pressMainButton() {
+    const target = [startButton, pauseButton, restartButton].find((b) => b && b.style.display !== 'none');
+    if (!target) return false;
+    target.click();
+    return true;
+}
+
 // Space キーで開始・一時停止・再開 (入力欄やボタン上では既定の動作を優先する)
 document.addEventListener('keydown', (e) => {
     if (e.code !== 'Space' && e.key !== ' ') return;
     if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const t = e.target;
     if (t && t.closest && t.closest('input, textarea, select, button, a, audio, video, iframe, [contenteditable=""], [contenteditable="true"], .modal.show')) return;
-    const target = [startButton, pauseButton, restartButton].find((b) => b && b.style.display !== 'none');
-    if (!target) return;
-    e.preventDefault();
-    target.click();
+    if (pressMainButton()) e.preventDefault();
 });
 
 // 音量 0 の注意は、音量を 5% 未満に下げたときだけ出す (以前は常時赤字で出していた)

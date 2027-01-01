@@ -316,6 +316,7 @@ export class YouTubeManager {
         this._pipRateApplied = null;    // 小窓側に設定中の再生速度
         this._pipClock = { main: null, pip: null }; // 再生位置の補間用 { t, wall }
         this._pipOpening = false;
+        this._pipBuildId = 0;           // 小窓の組み立ての世代 (古い組み立ての打ち切り用)
         this._pipAutoOpened = false;
         // 呼び出し側が「鳴らしたい」状態か。IFrame API の読み込み待ちの間に
         // pause() された (音源切替・一時停止) 場合、読み込み後に再生を始めない (#38)。
@@ -417,6 +418,10 @@ export class YouTubeManager {
     async _buildPip(pipWindow, opts = {}) {
         this._pipWindow = pipWindow;
         this._pipAutoOpened = !!opts.auto;
+        // 読み込み中に一時停止 → 再開されると、同じ小窓のまま組み立て直しになる。
+        // 窓の比較では古い組み立てを見分けられないので、世代番号で打ち切る。
+        const build = ++this._pipBuildId;
+        const stale = () => this._pipBuildId !== build;
 
         try {
             const doc = pipWindow.document;
@@ -433,10 +438,10 @@ export class YouTubeManager {
             if (this.onPipWindow) { try { this.onPipWindow(pipWindow); } catch (_) {} }
 
             await new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
-            if (this._pipWindow !== pipWindow) return false; // 読み込み中に閉じられた
+            if (stale()) return false; // 読み込み中に閉じられた
             const fw = frame.contentWindow;
             const YTp = await fw.ytReady;
-            if (this._pipWindow !== pipWindow) return false;
+            if (stale()) return false;
 
             const m = this._mainSnapshot();
             const target = fw.document.getElementById('pip-player');
@@ -459,11 +464,12 @@ export class YouTubeManager {
             });
             this._pipSyncTimer = setInterval(() => this._syncPip(), this._pipSyncIntervalMs);
         } catch (err) {
+            if (stale()) return false;
             console.warn('[YouTubeManager] ワイプの表示に失敗しました:', err);
             this.closePip();
             return false;
         } finally {
-            this._pipOpening = false;
+            if (!stale()) this._pipOpening = false;
         }
         if (this.onPipChange) { try { this.onPipChange(true); } catch (_) {} }
         return true;
@@ -615,6 +621,9 @@ export class YouTubeManager {
         if (!pipWindow || this._pipWindow !== pipWindow) return;
         this._pipWindow = null;
         this._pipAutoOpened = false;
+        // 読み込みの途中なら打ち切る (外した iframe の load は来ないので、ここで解除しないと二度と開けない)
+        this._pipBuildId++;
+        this._pipOpening = false;
         if (this._pipSyncTimer) { clearInterval(this._pipSyncTimer); this._pipSyncTimer = null; }
         this._pipRateApplied = null;
         this._pipSeekPending = false;
