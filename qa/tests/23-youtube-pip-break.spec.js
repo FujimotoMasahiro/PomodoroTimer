@@ -78,6 +78,39 @@ test.describe('YouTube を再生していない間は動画のワイプを出さ
     await expectVideoWipe(page);
   });
 
+  test('動画のワイプのボタンで一時停止 / 再開できる。続けて押しても動画に戻れる', async ({ page }) => {
+    await startYouTube(page);
+    await page.click('#yt-pip-btn');
+    await expectVideoWipe(page);
+    const toggle = pip(page).locator('.pt-toggle');
+    await toggle.click();
+    await expectTimerWipe(page);
+    await expect(toggle).toHaveAttribute('aria-label', '再開');
+    await toggle.click();
+    await expectVideoWipe(page);
+    await expect(toggle).toHaveAttribute('aria-label', '一時停止');
+
+    // 小窓の動画を読み込んでいる途中で 一時停止 → 再開 しても、ワイプが固まらない
+    let hold = true;
+    const held = [];
+    await page.route('**/pip.html', (route) => { if (hold) held.push(route); else route.continue(); });
+    await toggle.click();
+    await expectTimerWipe(page);
+    await toggle.click(); // 読み込みが終わらない動画のワイプ
+    await expect(pip(page).locator('#pt-pip-timer')).toHaveClass(/pt-overlay/);
+    await expect.poll(() => held.length).toBe(1);
+    await toggle.click();
+    await expectTimerWipe(page);
+    hold = false;
+    await toggle.click();
+    await expectVideoWipe(page);
+    await expect.poll(() => page.evaluate(() => {
+      const p = (window.__ytPlayers || []).filter((x) => x.inPip).pop();
+      return p && p.state;
+    })).toBe(1);
+    expect(await page.evaluate(() => window.__pipRequests)).toBe(1);
+  });
+
   test('リセットするとタイマーだけのワイプになる', async ({ page }) => {
     await startYouTube(page);
     await page.click('#yt-pip-btn');

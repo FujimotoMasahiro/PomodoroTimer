@@ -1,7 +1,7 @@
 // タイマーのワイプ表示 (Document Picture-in-Picture) の検証。
 //  - 対応ブラウザでのみ「ワイプで表示」を出す
 //  - 小窓に残り時間・状態を大きく出し、毎秒追従する。状態色も変わる
-//  - 小窓のボタンで一時停止 / 再開できる (メインのボタンと同じ動き)
+//  - 小窓の右下の半透明ボタンで一時停止 / 再開できる (メインのボタンと同じ動き)
 //  - タイマーが動いている間にタブを離れると自動で開き、戻ると閉じる (設定で無効化可)
 //  - 待機中・一時停止中は自動で開かない
 // 実 PiP は使えないため、requestWindow は「ページ内の about:blank iframe の window を返す」スタブにする。
@@ -50,9 +50,8 @@ test.describe('タイマーのワイプ表示 (Document PiP)', () => {
 
     await expect(pip(page).locator('.pt-tm')).toHaveText('25:00');
     await expect(pip(page).locator('#pt-pip-timer')).toHaveAttribute('data-phase', 'idle');
-    // 状態の文字・プログレスバー・操作ボタンは出さない (状態は色でわかる、#56)
+    // 状態の文字・プログレスバーは出さない (状態は色でわかる、#56)
     await expect(pip(page).locator('#pt-pip-timer')).toHaveText('25:00');
-    await expect(pip(page).locator('#pt-pip-timer button')).toHaveCount(0);
     // 残り時間の文字は小窓の高さの半分以上 (300x170 の小窓で 85px 以上)
     const fontPx = await pip(page).locator('.pt-tm').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
     expect(fontPx).toBeGreaterThanOrEqual(85);
@@ -192,6 +191,33 @@ test.describe('タイマーのワイプ表示 (Document PiP)', () => {
     await page.addInitScript(stubDocumentPip);
     await gotoApp(page, { localStorage: { pomodoro_wipe_mode: 'start' } });
     await expect(page.locator('#wipe-auto')).toBeChecked();
+  });
+
+  test('右下の半透明ボタンで スタート → 一時停止 → 再開 できる', async ({ page }) => {
+    await page.addInitScript(stubDocumentPip);
+    await gotoApp(page);
+    await page.click('#timer-pip-btn');
+    const toggle = pip(page).locator('.pt-toggle');
+    await page.mouse.move(5, 5); // マウスを乗せていなくても半透明で見えている
+    await expect.poll(() => toggle.evaluate((el) => getComputedStyle(el).opacity)).toBe('0.6');
+    await expect(toggle).toHaveAttribute('aria-label', 'スタート');
+    await toggle.click();
+    await expect(page.locator('#status')).toHaveText('作業中');
+    await expect(toggle).toHaveAttribute('aria-label', '一時停止');
+    await expect.poll(() => toggle.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+
+    await toggle.click();
+    await expect(pip(page).locator('#pt-pip-timer')).toHaveAttribute('data-phase', 'pause');
+    await expect(toggle).toHaveAttribute('aria-label', '再開');
+    await expect(page.locator('#restart-btn')).toBeVisible();
+    const stopped = await page.locator('#timer').textContent();
+    await page.waitForTimeout(1300);
+    await expect(page.locator('#timer')).toHaveText(stopped);
+
+    await toggle.click();
+    await expect(page.locator('#status')).toHaveText('作業中');
+    await expect(page.locator('#timer')).not.toHaveText(stopped, { timeout: 3000 });
+    await expect(page.locator('#__fake-pip')).toHaveCount(1);
   });
 
   test('ワイプにマウスを乗せたときだけ「非表示」ボタンが出て、押すとワイプを閉じる', async ({ page }) => {
