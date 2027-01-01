@@ -1325,16 +1325,17 @@ html, body { margin: 0; height: 100%; }
 .pt-close svg { width: 12px; height: 12px; }
 body:hover .pt-close, .pt-close:focus-visible { opacity: 1; pointer-events: auto; }
 .pt-close:hover { background: rgba(0,0,0,.8); }
-/* 一時停止 / 再開の切り替え: 右下に半透明で常に出す。動画とタイマーで中身が入れ替わっても同じ位置に置く */
+/* 一時停止 / 再開の切り替え: 動画プレーヤーのように中央に大きく、マウスを乗せたときだけ出す */
 .pt-toggle {
-  position: fixed; right: 8px; bottom: 8px; z-index: 3;
-  width: clamp(30px, 18vmin, 56px); height: clamp(30px, 18vmin, 56px);
+  position: fixed; inset: 0; margin: auto; z-index: 3;
+  width: clamp(48px, 46vmin, 160px); height: clamp(48px, 46vmin, 160px);
   display: grid; place-items: center; padding: 0; box-sizing: border-box;
-  color: #fff; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.45); border-radius: 50%;
-  cursor: pointer; opacity: .6; transition: opacity .15s, background .15s;
+  color: #fff; background: rgba(0,0,0,.55); border: 0; border-radius: 50%;
+  cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .15s, background .15s;
 }
 .pt-toggle svg { width: 50%; height: 50%; }
-.pt-toggle:hover, .pt-toggle:focus-visible { opacity: 1; background: rgba(0,0,0,.65); }
+body:hover .pt-toggle, .pt-toggle:focus-visible { opacity: 1; pointer-events: auto; }
+.pt-toggle:hover { background: rgba(0,0,0,.7); }
 .pt-toggle:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) { .pt-close, .pt-toggle { transition: none; } }
 `;
