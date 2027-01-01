@@ -1,4 +1,4 @@
-import { MusicManager, VoicyManager, YouTubeManager, LocalMediaManager } from "./MusicManager.js";
+import { MusicManager, VoicyManager, LocalMediaManager } from "./MusicManager.js";
 
 // 定義 なので、constを用いる
 const STATUS_ENUM = {
@@ -37,34 +37,20 @@ const MUSIC_MANAGER = new MusicManager(document.getElementById('audioPlayer'));
 const MUSIC_MANAGER2 = new MusicManager(document.getElementById('audioPlayer2'));
 const MUSIC_MANAGER3 = new MusicManager(document.getElementById('audioPlayer3'));
 const VOICY_MANAGER = new VoicyManager(document.getElementById('voicyContainer'));
-const YOUTUBE_MANAGER = new YouTubeManager(
-    document.getElementById('youtubeContainer'),
-    {
-        onVideoEnded: (videoId, durationSeconds) => {
-            removeYouTubeUrlByVideoId(videoId);
-            markYouTubeVideoWatched(videoId, durationSeconds);
-        },
-        onPipChange: (open) => updateYouTubePipButton(open),
-        // YouTube のワイプにもタイマー (残り時間) を重ねて出す
-        onPipWindow: (w) => { mountTimerPip(w.document, 'overlay'); renderTimerPips(); },
-    }
-);
 
 // 音源設定 UI
 const workSourceSelect = document.getElementById('work-source');
 const breakSourceSelect = document.getElementById('break-source');
 const voicyUrlInput = document.getElementById('voicy-url');
-const youtubeListContainer = document.getElementById('youtube-url-list');
 
 // Voicy は聴くチャンネルが人それぞれなので既定値を持たない (未入力なら案内を出す)。
 
-// 音源設定の localStorage 永続化
+// 音源設定の localStorage 永続化。
+// 廃止した YouTube (#74) が選ばれていた場合は VALID_SOURCES に無いので、既定の BGM になる。
 const AUDIO_SETTINGS_KEY = 'pomodoro_audio_source_settings';
-const VALID_SOURCES = ['bgm', 'voicy', 'youtube', 'local', 'none'];
+const VALID_SOURCES = ['bgm', 'voicy', 'local', 'none'];
 
 function loadAudioSourceSettings() {
-    // restoredEntries: { url: string, study: boolean }[]
-    let restoredEntries = [];
     try {
         const raw = localStorage.getItem(AUDIO_SETTINGS_KEY);
         if (raw) {
@@ -78,348 +64,23 @@ function loadAudioSourceSettings() {
             if (voicyUrlInput && typeof s.voicyUrl === 'string' && s.voicyUrl.trim()) {
                 voicyUrlInput.value = s.voicyUrl;
             }
-            if (Array.isArray(s.youtubeUrls)) {
-                // 新形式 ({url, study}) と旧形式 (文字列) の両方を受け付ける
-                restoredEntries = s.youtubeUrls
-                    .map((item) => {
-                        if (typeof item === 'string') return { url: item, study: false };
-                        if (item && typeof item.url === 'string') return { url: item.url, study: !!item.study };
-                        return null;
-                    })
-                    .filter(Boolean);
-            } else if (typeof s.youtubeUrl === 'string' && s.youtubeUrl) {
-                // 旧データ (単一文字列) からの移行
-                restoredEntries = [{ url: s.youtubeUrl, study: false }];
-            }
-            if (s.youtubeMode === 'study' || s.youtubeMode === 'work') {
-                setYouTubeMode(s.youtubeMode);
-            }
         }
     } catch (_) { /* localStorage 不可・JSON 不正は既定値で続行 */ }
-    // YouTube URL 入力欄を復元。末尾には常に空欄を 1 つ保持する
-    if (youtubeListContainer) {
-        youtubeListContainer.innerHTML = '';
-        restoredEntries.forEach((e) => addYouTubeUrlInput(e.url, e.study));
-        addYouTubeUrlInput('');
-        // 復元後、現在モードに合わせて一覧を絞り込む
-        applyYouTubeModeFilter();
-    }
 }
 
 function saveAudioSourceSettings() {
-    queueMicrotask(renderYouTubeStrip);
     try {
+        // 廃止した YouTube の再生リスト (youtubeUrls など) が残っていれば消さずに引き継ぐ (#74)
+        let saved = null;
+        try { saved = JSON.parse(localStorage.getItem(AUDIO_SETTINGS_KEY) || 'null'); } catch (_) { /* 壊れた値は捨てる */ }
         const data = {
+            ...(saved && typeof saved === 'object' ? saved : {}),
             workSource: workSourceSelect ? workSourceSelect.value : 'bgm',
             breakSource: breakSourceSelect ? breakSourceSelect.value : 'bgm',
             voicyUrl: voicyUrlInput ? voicyUrlInput.value : '',
-            youtubeUrls: getYouTubeEntries(),
-            youtubeMode: currentYouTubeMode(),
         };
         localStorage.setItem(AUDIO_SETTINGS_KEY, JSON.stringify(data));
     } catch (_) { /* localStorage 不可は無視 */ }
-}
-
-// ----------------------------------------------------------------------------
-// YouTube 再生モード (勉強 / 作業) の管理
-// ----------------------------------------------------------------------------
-// 'study' … チェック済み(勉強用)動画だけを再生対象にする
-// 'work'  … 未チェック(垂れ流し用)動画だけを再生対象にする
-function currentYouTubeMode() {
-    const checked = document.querySelector('input[name="yt-mode"]:checked');
-    return checked && checked.value === 'study' ? 'study' : 'work';
-}
-
-function setYouTubeMode(mode) {
-    const el = document.getElementById(mode === 'study' ? 'yt-mode-study' : 'yt-mode-work');
-    if (el) el.checked = true;
-}
-
-// ----------------------------------------------------------------------------
-// YouTube URL 入力欄の動的管理 (キュー入力)
-// ----------------------------------------------------------------------------
-// 各行を { url, study } として取り出す (空 URL 行は除外)。
-function getYouTubeEntries() {
-    if (!youtubeListContainer) return [];
-    return Array.from(youtubeListContainer.querySelectorAll('.yt-url-row'))
-        .map((row) => {
-            const input = row.querySelector('input[type="url"]');
-            const check = row.querySelector('.yt-study-check');
-            return {
-                url: input ? input.value.trim() : '',
-                study: check ? check.checked : false,
-            };
-        })
-        .filter((e) => e.url.length > 0);
-}
-
-// すべての URL (モード非依存)。拡張フックの重複判定などに使う。
-function getYouTubeUrls() {
-    return getYouTubeEntries().map((e) => e.url);
-}
-
-// 現在のモードで実際に再生対象となる URL のみを上から順に返す。
-function getActiveYouTubeUrls() {
-    const study = currentYouTubeMode() === 'study';
-    return getYouTubeEntries()
-        .filter((e) => (study ? e.study : !e.study))
-        .map((e) => e.url);
-}
-
-// 現在モードに合わせて一覧の各行の表示/非表示を切り替える。
-// ・勉強モード … チェック済み(勉強用)の行だけ表示
-// ・作業モード … 未チェック(垂れ流し用)の行だけ表示
-// 空行(主に末尾の追加用)はどちらのモードでも常に表示し、チェック状態を現在モードに
-// 合わせておく。こうすると、その行に URL を入れた瞬間から現在モードの一覧に残る。
-function applyYouTubeModeFilter() {
-    if (!youtubeListContainer) return;
-    const study = currentYouTubeMode() === 'study';
-    youtubeListContainer.querySelectorAll('.yt-url-row').forEach((row) => {
-        const input = row.querySelector('input[type="url"]');
-        const check = row.querySelector('.yt-study-check');
-        const isEmpty = !input || input.value.trim() === '';
-        if (isEmpty) {
-            if (check) check.checked = study;
-            row.style.display = '';
-            return;
-        }
-        const matches = check ? (study ? check.checked : !check.checked) : !study;
-        row.style.display = matches ? '' : 'none';
-    });
-}
-
-// 新規行の既定チェック状態は現在モードに従う (勉強モードで足した動画は勉強用)。
-// 復元時は呼び出し側が明示的に study を渡すため、保存値が優先される。
-function addYouTubeUrlInput(initialValue = '', study = (currentYouTubeMode() === 'study')) {
-    if (!youtubeListContainer) return;
-    const row = document.createElement('div');
-    row.className = 'yt-url-row mb-2';
-    row.innerHTML = `
-        <div class="input-group input-group-sm">
-            <span class="input-group-text drag-handle" style="cursor: grab; user-select: none;" title="ドラッグで並び替え">≡</span>
-            <span class="input-group-text yt-study-cell" title="チェックすると勉強用（しっかり見る）として扱います">
-                <input class="form-check-input mt-0 yt-study-check" type="checkbox" aria-label="勉強用">
-            </span>
-            <span class="input-group-text p-0 yt-thumb-cell" style="display:none;">
-                <img class="yt-thumb" alt="" style="width: 60px; height: 45px; object-fit: cover; display: block;">
-            </span>
-            <input type="url" class="form-control" placeholder="https://www.youtube.com/watch?v=...">
-            <button type="button" class="btn btn-outline-danger" aria-label="削除">×</button>
-        </div>
-        <div class="form-text text-danger yt-url-warning mt-1" style="display:none;">
-            動画 URL を解析できませんでした。YouTube の URL を入力してください。
-        </div>
-    `;
-    const input = row.querySelector('input[type="url"]');
-    const removeBtn = row.querySelector('button');
-    const handle = row.querySelector('.drag-handle');
-    const thumbCell = row.querySelector('.yt-thumb-cell');
-    const thumbImg = row.querySelector('.yt-thumb');
-    const warningEl = row.querySelector('.yt-url-warning');
-    const studyCheck = row.querySelector('.yt-study-check');
-
-    // 勉強用フラグ: チェック変更で保存し、現在モードの再生対象が変わるので
-    // 再生中なら反映する (現在再生中の動画が対象に残っていれば中断しない)。
-    studyCheck.checked = !!study;
-    studyCheck.addEventListener('change', () => {
-        saveAudioSourceSettings();
-        scheduleUrlRefresh();
-        // 区分が変わると現在モードの一覧から外れる場合があるので再フィルタ
-        applyYouTubeModeFilter();
-    });
-
-    // 入力値からサムネ表示・警告表示を更新し、有効な videoId なら true を返す
-    function updateValidation() {
-        const trimmed = input.value.trim();
-        const id = YOUTUBE_MANAGER.extractVideoId(trimmed);
-        if (id) {
-            thumbImg.src = `https://img.youtube.com/vi/${id}/default.jpg`;
-            thumbCell.style.display = '';
-            warningEl.style.display = 'none';
-            return true;
-        }
-        thumbImg.removeAttribute('src');
-        thumbCell.style.display = 'none';
-        // 空欄は警告対象外 (空のままの行は常に許容)
-        warningEl.style.display = trimmed ? '' : 'none';
-        return false;
-    }
-
-    input.value = initialValue;
-    updateValidation();
-    input.addEventListener('input', () => {
-        const isValid = updateValidation();
-        saveAudioSourceSettings();
-        scheduleUrlRefresh();
-        // 末尾の行が有効 URL になったら、新しい空欄を末尾に追加
-        if (isValid && row === youtubeListContainer.lastElementChild) {
-            addYouTubeUrlInput('');
-        }
-        // URL の入力/消去で空行判定が変わるため表示を更新
-        applyYouTubeModeFilter();
-    });
-    removeBtn.addEventListener('click', () => {
-        row.remove();
-        ensureTrailingEmpty();
-        saveAudioSourceSettings();
-        scheduleUrlRefresh();
-    });
-
-    // ハンドル上で押下したときだけ draggable=true にし、input 内のテキスト選択と
-    // ドラッグ操作が競合しないようにする。
-    handle.addEventListener('mousedown', () => row.setAttribute('draggable', 'true'));
-    handle.addEventListener('mouseup', () => row.removeAttribute('draggable'));
-    row.addEventListener('dragstart', (e) => {
-        row.classList.add('dragging');
-        e.dataTransfer.effectAllowed = 'move';
-        // Firefox は dataTransfer に何か入れないと drag が始まらない
-        e.dataTransfer.setData('text/plain', '');
-        // 並び替え検知用に、ドラッグ開始時点の「再生対象(アクティブ)」順序を控えておく
-        _dragStartActiveIds = youtubeQueueIds();
-    });
-    row.addEventListener('dragend', () => {
-        row.classList.remove('dragging');
-        row.removeAttribute('draggable');
-        ensureTrailingEmpty();
-        saveAudioSourceSettings();
-        // アクティブ(再生対象)リストの変化だけを見る。
-        // ・順序に変化なし            → 何もしない
-        // ・先頭が変わった            → 新トップから再生し直す (再読み込み)
-        // ・先頭は同じで順序だけ変化  → 再生は止めずキュー順だけ更新 (再読み込みしない)
-        const before = _dragStartActiveIds || [];
-        const after = youtubeQueueIds();
-        _dragStartActiveIds = null;
-        if (after.join(',') === before.join(',')) return;
-        const firstChanged = (after[0] || null) !== (before[0] || null);
-        reorderYouTubeQueue(firstChanged);
-    });
-
-    youtubeListContainer.appendChild(row);
-    // 追加直後の行も現在モードに合わせて表示/非表示を整える
-    applyYouTubeModeFilter();
-}
-
-// 末尾に空の入力欄が無ければ追加して、常に「末尾は空欄」の状態を保つ
-function ensureTrailingEmpty() {
-    if (!youtubeListContainer) return;
-    const last = youtubeListContainer.lastElementChild;
-    if (!last) {
-        addYouTubeUrlInput('');
-        return;
-    }
-    const lastInput = last.querySelector('input[type="url"]');
-    if (lastInput && lastInput.value.trim() !== '') {
-        addYouTubeUrlInput('');
-    }
-}
-
-// ドラッグ開始時点のアクティブ(再生対象)動画 ID 列。dragend で比較し並び替え検知に使う
-let _dragStartActiveIds = null;
-
-// 並び替えを再生に反映する。
-// restartFromTop=true (先頭が変わった) のときは内部位置をリセットし、
-// 新リストの先頭から再生し直す (= 再読み込み)。
-// restartFromTop=false (先頭は同じ) のときは位置をリセットせず、現在の動画を
-// 止めずにキュー順だけ更新する (= 再読み込みしない)。
-// いずれも一時停止中・別音源フェーズなら、次に YouTube がアクティブになった
-// 時点で新しい順序が反映される。
-function reorderYouTubeQueue(restartFromTop) {
-    if (restartFromTop) YOUTUBE_MANAGER.resetPosition();
-    if (!isPlayingState()) return;
-    const phaseKey = sourceKeyFor(currentPhase());
-    if (!phaseKey.startsWith('youtube:')) return;
-    currentSourceKey = phaseKey;
-    YOUTUBE_MANAGER.play(getActiveYouTubeUrls());
-}
-
-// 並び替え時に、ドラッグ中の行を挿入すべき次兄弟要素を返す
-function getDragAfterElement(container, y) {
-    const rows = [...container.querySelectorAll('.yt-url-row:not(.dragging)')];
-    return rows.reduce((closest, row) => {
-        const box = row.getBoundingClientRect();
-        const offset = y - box.top - box.height / 2;
-        if (offset < 0 && offset > closest.offset) {
-            return { offset, element: row };
-        }
-        return closest;
-    }, { offset: -Infinity, element: null }).element;
-}
-
-if (youtubeListContainer) {
-    youtubeListContainer.addEventListener('dragover', (e) => {
-        e.preventDefault();
-        const dragging = youtubeListContainer.querySelector('.yt-url-row.dragging');
-        if (!dragging) return;
-        const after = getDragAfterElement(youtubeListContainer, e.clientY);
-        if (after == null) {
-            youtubeListContainer.appendChild(dragging);
-        } else {
-            youtubeListContainer.insertBefore(dragging, after);
-        }
-    });
-}
-
-// 見終わった動画を YouTube の再生履歴に「視聴済み」として記録する。
-//
-// YouTube Data API には再生履歴へ書き込む手段が無く、このページの IFrame 埋め込み
-// 再生はサードパーティ扱いのため履歴に残らない (実測済み)。そこで拡張機能に依頼し、
-// ログイン済みの youtube.com をバックグラウンドタブで開いて終盤だけミュート再生させ、
-// 終わったらタブを閉じる。これで本物の再生履歴に載り、サムネイルの赤い進捗バーも
-// 満タン (= 見終わった表示) になる。
-//
-// 拡張機能が未インストールなら何もしない (再生リストからの削除は従来どおり動く)。
-function markYouTubeVideoWatched(videoId, durationSeconds) {
-    if (!videoId) return;
-    if (!window.__POMODORO_YT_EXTENSION__) return;
-
-    const requestId = 'pomodoro-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
-    // 応答が返らないまま listener が残り続けないよう、上限時間で必ず外す。
-    const timeoutId = setTimeout(() => {
-        window.removeEventListener('message', onReply);
-        console.warn('[PomodoroTimer] 視聴済みマークの応答がありませんでした:', videoId);
-    }, 90000);
-
-    function onReply(ev) {
-        if (ev.source !== window) return;
-        const d = ev.data;
-        if (!d || d.__pomodoroYtResult !== true || d.requestId !== requestId) return;
-        clearTimeout(timeoutId);
-        window.removeEventListener('message', onReply);
-        if (d.ok) {
-            console.info('[PomodoroTimer] 再生履歴に記録しました:', videoId, d.detail);
-        } else {
-            console.warn('[PomodoroTimer] 再生履歴への記録に失敗しました:', videoId, d);
-        }
-    }
-
-    window.addEventListener('message', onReply);
-    window.postMessage(
-        {
-            __pomodoroYt: true,
-            type: 'MARK_WATCHED',
-            videoId,
-            durationSeconds: Number.isFinite(durationSeconds) ? durationSeconds : null,
-            requestId,
-        },
-        '*'
-    );
-}
-
-// 動画再生終了時に該当 URL 行を入力欄から取り除く。
-// YouTubeManager 側で _advance() が既に次の動画を読み込んでいるため、
-// scheduleUrlRefresh は呼ばない (キュー編集中の再ロードを避ける)。
-function removeYouTubeUrlByVideoId(videoId) {
-    if (!youtubeListContainer || !videoId) return;
-    const inputs = youtubeListContainer.querySelectorAll('input[type="url"]');
-    for (const input of inputs) {
-        if (YOUTUBE_MANAGER.extractVideoId(input.value.trim()) === videoId) {
-            const row = input.closest('.yt-url-row');
-            if (row) row.remove();
-            break;
-        }
-    }
-    ensureTrailingEmpty();
-    saveAudioSourceSettings();
 }
 
 // ----------------------------------------------------------------------------
@@ -657,7 +318,7 @@ function updateLocalNowPlayingLabel() {
     setLocalNowPlaying(`再生中: ${queue[0].name}（終わると一番下へ回ります）`);
 }
 
-// ドラッグ並び替え (YouTube 一覧と同じ操作感)
+// ドラッグ並び替え
 if (localFileListContainer) {
     localFileListContainer.addEventListener('dragstart', (e) => {
         const row = e.target.closest('.local-file-row');
@@ -921,7 +582,6 @@ const sourceWrappers = {
     bgmWork: document.getElementById('workBgmWrapper'),
     bgmBreak: document.getElementById('breakBgmWrapper'),
     voicy: document.getElementById('voicyWrapper'),
-    youtube: document.getElementById('youtubeWrapper'),
     local: document.getElementById('localWrapper'),
     none: document.getElementById('noneWrapper'),
 };
@@ -943,7 +603,6 @@ function updateActiveSourceDisplay() {
 
     let activeKey, label;
     if (sourceValue === 'voicy') { activeKey = 'voicy'; label = 'Voicy'; }
-    else if (sourceValue === 'youtube') { activeKey = 'youtube'; label = 'YouTube'; }
     else if (sourceValue === 'local') { activeKey = 'local'; label = 'ローカルファイル'; }
     else if (sourceValue === 'none') { activeKey = 'none'; label = '音なし'; }
     else if (phase === 'break') { activeKey = 'bgmBreak'; label = '休憩中BGM'; }
@@ -953,8 +612,6 @@ function updateActiveSourceDisplay() {
         if (sourceWrappers[key]) sourceWrappers[key].style.display = (key === activeKey) ? 'block' : 'none';
     }
     placeLocalManager(activeKey === 'local');
-    // シアター表示は YouTube を流している間だけ効かせる (#60)
-    document.body.dataset.video = activeKey === 'youtube' ? 'youtube' : '';
     if (activeSourceLabel) activeSourceLabel.textContent = label;
 
     if (activePhaseBadge) {
@@ -1009,8 +666,6 @@ function onSourceSettingChange() {
     // 再生中なら旧音源を止めて新しい音源へすぐ切り替える (#38)。
     // 一時停止中・待機中は鳴らさず、次の再生時に新しい音源で始まる。
     refreshActiveSourceIfPlaying();
-    // 今のフェーズの音源から YouTube を外したら、動画のワイプはタイマーだけの表示にする (#42)
-    if (sourceKind(sourceKeyFor(currentPhase())) !== 'youtube') swapYouTubePipToTimer();
 }
 
 updateSourceSettingVisibility();
@@ -1020,17 +675,6 @@ if (breakSourceSelect) breakSourceSelect.addEventListener('change', onSourceSett
 if (voicyUrlInput) voicyUrlInput.addEventListener('input', () => {
     saveAudioSourceSettings();
     scheduleUrlRefresh();
-});
-
-// 勉強 / 作業 モード切替: 再生対象が変わるので保存しつつ、再生中なら新モードの
-// 対象キューへ即座に差し替える (refreshActiveSourceIfPlaying 経由)。
-document.querySelectorAll('input[name="yt-mode"]').forEach((radio) => {
-    radio.addEventListener('change', () => {
-        // 一覧をモードで絞り込み直してから保存・再生反映
-        applyYouTubeModeFilter();
-        saveAudioSourceSettings();
-        scheduleUrlRefresh();
-    });
 });
 
 function getVoicyUrl() {
@@ -1045,27 +689,18 @@ function getVoicyUrl() {
 //   'bgm-work'                 作業中BGM (MUSIC_MANAGER / audioPlayer)
 //   'bgm-break'                休憩中BGM (MUSIC_MANAGER3 / audioPlayer3)
 //   'voicy:<URL>'              Voicy iframe (URL ごとに別キー)
-//   'youtube:<ID,ID,...>'      YouTube キュー (動画 ID 列ごとに別キー)
+//   'local:<ID,ID,...>'        ローカルファイル (並び順ごとに別キー)
 //   'none'                     「音なし」(stop/start は no-op)
 //
 // 同じキーのままフェーズ切替する場合は何もしない (位置維持で継続再生)。
 // キーが変わる場合は旧キーの停止 + 新キーの開始を行う。
 let currentSourceKey = null;
 
-// 現在のモードで実際に再生対象となる動画 ID 列 (sourceKey の一部に使う)。
-// モードを切り替えると対象が変わり key も変わるため、再生中なら自動で差し替わる。
-function youtubeQueueIds() {
-    return getActiveYouTubeUrls()
-        .map((u) => YOUTUBE_MANAGER.extractVideoId(u))
-        .filter((id) => !!id);
-}
-
 function sourceKeyFor(phase) {
     const sel = phase === 'break' ? breakSourceSelect : workSourceSelect;
     const v = sel ? sel.value : 'bgm';
     if (v === 'bgm')     return phase === 'break' ? 'bgm-break' : 'bgm-work';
     if (v === 'voicy')   return `voicy:${getVoicyUrl()}`;
-    if (v === 'youtube') return `youtube:${youtubeQueueIds().join(',')}`;
     // ローカルは並び順そのものが再生順なので、順序が変われば key も変わる
     // (= ロケットえんぴつで next へ進む)
     if (v === 'local')   return `local:${localQueueIds().join(',')}`;
@@ -1077,13 +712,6 @@ function startSource(key) {
     if (key === 'bgm-work')              MUSIC_MANAGER.play();
     else if (key === 'bgm-break')        MUSIC_MANAGER3.play();
     else if (key.startsWith('voicy:'))   VOICY_MANAGER.play(key.slice('voicy:'.length));
-    else if (key.startsWith('youtube:')) {
-        // 現在のモードで再生対象がある場合のみ再生。対象が空 (例: 勉強モードだが
-        // チェック済み動画が無い) なら何も鳴らさず一時停止しておく。
-        const urls = getActiveYouTubeUrls();
-        if (urls.length) YOUTUBE_MANAGER.play(urls);
-        else YOUTUBE_MANAGER.pause();
-    }
     else if (key.startsWith('local:')) {
         // 常にリスト先頭を再生する。空なら何も鳴らさない。
         const queue = getLocalQueue();
@@ -1098,7 +726,6 @@ function stopSource(key) {
     if (key === 'bgm-work')              MUSIC_MANAGER.stop();
     else if (key === 'bgm-break')        MUSIC_MANAGER3.stop();
     else if (key.startsWith('voicy:'))   VOICY_MANAGER.destroy();  // iframe を DOM から削除
-    else if (key.startsWith('youtube:')) YOUTUBE_MANAGER.pause();  // iframe は保持し pauseVideo()
     else if (key.startsWith('local:'))   LOCAL_MANAGER.pause();    // 要素は保持し pause()
 }
 
@@ -1113,31 +740,17 @@ function setActiveSource(phase) {
     // 既に再生中なら no-op / 状態維持なので連続再生時の音飛びはなく、
     // 一時停止後の restart や iframe 破棄後の復帰でも確実に再開できる。
     startSource(nextKey);
-    syncPipWithSource(nextKey);
 }
 
 // 一時停止: currentSourceKey は維持し、音だけ止める
 function pauseAllSources() {
     if (currentSourceKey) stopSource(currentSourceKey);
-    swapYouTubePipToTimer();
 }
 
 // リセット: 音を止めて currentSourceKey もクリア
 function resetSources() {
     if (currentSourceKey) stopSource(currentSourceKey);
     currentSourceKey = null;
-    swapYouTubePipToTimer();
-}
-
-// ワイプの中身を、いま鳴らしている音源に合わせる (#42)。
-// YouTube を再生していない間 (休憩で BGM に変わった・一時停止・リセット・音源切替) は
-// 動画のワイプは要らないので、同じ小窓をタイマーだけの表示に切り替える。
-// YouTube の再生に戻ったら、その小窓を動画のワイプに戻す。
-// (小窓を新しく開くにはユーザー操作が要るため、閉じずに中身だけ差し替える)
-function syncPipWithSource(key) {
-    const youtubePlaying = sourceKind(key) === 'youtube' && getActiveYouTubeUrls().length > 0;
-    if (youtubePlaying) swapTimerPipToYouTube();
-    else swapYouTubePipToTimer();
 }
 
 // 現在のフェーズを判定 ('work' / 'break')
@@ -1162,10 +775,9 @@ function isPlayingState() {
 
 // URL/キュー変更時に、再生中なら iframe を新内容で差し替える。
 // stopSource を経由せず直接 startSource を呼んで音切れを最小化する
-// (Voicy.play は innerHTML 上書きで iframe を自然と置換、YouTube.play は
-//  キュー更新 + loadVideoById で動画切替を行う)。
+// (Voicy.play は innerHTML 上書きで iframe を自然と置換する)。
 // 一時停止中・INITIAL では何もしない (次の start 時に新内容が反映される)。
-// 音源の種類 ('youtube' / 'voicy' / 'local' / 'bgm-work' など)。
+// 音源の種類 ('voicy' / 'local' / 'bgm-work' など)。
 function sourceKind(key) {
     if (!key) return null;
     const i = key.indexOf(':');
@@ -1177,14 +789,13 @@ function refreshActiveSourceIfPlaying() {
     const nextKey = sourceKeyFor(currentPhase());
     if (nextKey === currentSourceKey) return;
     const prevKey = currentSourceKey;
-    // 音源の種類が変わる (例: YouTube → BGM) ときは旧音源を止める (#38)。
+    // 音源の種類が変わる (例: Voicy → BGM) ときは旧音源を止める (#38)。
     // 同じ種類の中での差し替え (URL・キューの変更) は止めずに上書きする。
     if (prevKey && sourceKind(prevKey) !== sourceKind(nextKey)) {
         stopSource(prevKey);
     }
     currentSourceKey = nextKey;
     startSource(nextKey);
-    syncPipWithSource(nextKey);
 }
 
 // 連続入力時にリロードが連発しないよう軽い debounce を入れる
@@ -1234,44 +845,10 @@ document.addEventListener('visibilitychange', () => {
 
 
 // ----------------------------------------------------------------------------
-// YouTube のワイプ表示 (Document Picture-in-Picture)
-// 別タブで作業中も動画を最前面の小窓で見られるようにする。再生 (音・キュー) は
-// このページのプレイヤーのまま、小窓はミュートの表示専用プレイヤーで追従する。
-// - 「ワイプで表示」ボタン: 押しておけばタブを切り替えても小窓が残る。
-// - タブ切替時の自動表示: ブラウザはユーザー操作なしで小窓を開かせないため、
-//   (1) 直前にページ内をクリックしていた場合 (リンクで別タブを開いた等) と
-//   (2) Chrome の「自動ピクチャー イン ピクチャー」(mediaSession の
-//       enterpictureinpicture) が働く場合だけ自動で開く。自動で開いた小窓は
-//   タブに戻ると閉じる。
-// ----------------------------------------------------------------------------
-const ytPipRow = document.getElementById('yt-pip-row');
-const ytPipButton = document.getElementById('yt-pip-btn');
-
-// 動画のワイプが開いた / 閉じたとき。ボタンはタイマー側と共通の表示にする。
-function updateYouTubePipButton(_open) {
-    updateWipeButtons();
-}
-
-if (YouTubeManager.isPipSupported()) {
-    if (ytPipRow) ytPipRow.style.removeProperty('display');
-    // タイマー下の「ワイプで表示」と同じ動き (動画の再生前に押してもタイマーのワイプで開き、
-    // 動画が始まったら同じ小窓が動画に切り替わる)。自動表示はタイマー側でまとめて扱う。
-    if (ytPipButton) ytPipButton.addEventListener('click', () => toggleWipe());
-
-    try {
-        if ('mediaSession' in navigator) {
-            navigator.mediaSession.setActionHandler('enterpictureinpicture', () => autoOpenWipe());
-        }
-    } catch (_) { /* 未対応ブラウザでは登録できないので無視 */ }
-}
-
-
-// ----------------------------------------------------------------------------
 // タイマーのワイプ表示 (Document Picture-in-Picture)
 // 別のタブ・アプリで作業していても、残り時間を最前面の小窓に大きく出す。
-// ワイプは 1 つ (小窓はページに 1 つまで)。中身は YouTube 再生中なら動画 + 残り時間、
-// それ以外は残り時間だけ。動画が始まる / 止まると同じ小窓のまま中身を差し替える。
-// - 「ワイプで表示」ボタン (タイマー下と YouTube 欄の 2 か所、同じ動き)。
+// ワイプは 1 つ (小窓はページに 1 つまで)。
+// - 「ワイプで表示」ボタン (タイマーの下)。
 // - 「画面を離れたら自動で出す」スイッチ (#wipe-auto、localStorage pomodoro_wipe_auto、既定オン):
 //   タブの切り替えに加えて、ウィンドウが非アクティブになったとき (別アプリへ切り替え) に開き、
 //   戻ったら閉じる。ブラウザの制約で、直前にページを操作していないと開けないことがある。
@@ -1282,8 +859,6 @@ if (YouTubeManager.isPipSupported()) {
 var timerPipWindow = null;
 var timerPipAutoOpened = false;
 var timerPipOpening = false;
-// タイマーのワイプが、YouTube のワイプから切り替えたものか (YouTube に戻ったら動画に戻す)
-var timerPipFromYouTube = false;
 var TIMER_PIP_AUTO_KEY = 'pomodoro_timer_pip_auto'; // 旧設定 (読み替えて削除する)
 var WIPE_MODE_KEY = 'pomodoro_wipe_mode'; // 旧設定 (#44 のプルダウン。読み替えて削除する)
 var WIPE_AUTO_KEY = 'pomodoro_wipe_auto';
@@ -1299,21 +874,13 @@ html, body { margin: 0; height: 100%; }
 #pt-pip-timer[data-phase="break"] { --ph: #1a7d52; }
 #pt-pip-timer[data-phase="pause"] { --ph: #9a6512; }
 #pt-pip-timer .pt-tm { font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
-/* タイマー専用の小窓: 全面を状態色にして、残り時間だけを窓いっぱいに出す
+/* 全面を状態色にして、残り時間だけを窓いっぱいに出す
    (作業中 / 休憩中 / 一時停止は色でわかるので文字・バーは出さない) */
 #pt-pip-timer.pt-full {
   height: 100%; display: grid; place-items: center; text-align: center; user-select: none;
 }
 #pt-pip-timer.pt-full .pt-tm { font-size: min(72vh, 31vw); }
-/* YouTube のワイプに重ねる表示: 左上の小さな札 (クリックは動画側と同じく受け付けない) */
-#pt-pip-timer.pt-overlay {
-  position: fixed; left: 8px; top: 8px; z-index: 2; pointer-events: none;
-  padding: .2em .5em; border-radius: 10px;
-  font-size: clamp(15px, 8vmin, 44px); background: color-mix(in srgb, var(--ph) 88%, transparent);
-  box-shadow: 0 2px 8px rgba(0,0,0,.35);
-}
-#pt-pip-timer.pt-overlay[data-phase="idle"] { display: none; }
-/* ワイプを閉じるボタン: マウスを乗せたときだけ右上に出す (動画のワイプでも押せる) */
+/* ワイプを閉じるボタン: マウスを乗せたときだけ右上に出す */
 .pt-close {
   position: fixed; right: 8px; top: 8px; z-index: 3;
   display: inline-flex; align-items: center; gap: .35em;
@@ -1343,18 +910,18 @@ body:hover .pt-toggle, .pt-toggle:focus-visible { opacity: 1; pointer-events: au
 var WIPE_ICON_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg>';
 var WIPE_ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>';
 
-// 小窓の document にタイマー表示を作る。mode: 'full' (タイマー専用) / 'overlay' (YouTube に重ねる)
-function mountTimerPip(doc, mode) {
+// 小窓の document にタイマー表示を作る
+function mountTimerPip(doc) {
     if (!doc || doc.getElementById('pt-pip-timer')) return;
     const style = doc.createElement('style');
     style.textContent = TIMER_PIP_CSS;
     doc.head.appendChild(style);
     const root = doc.createElement('div');
     root.id = 'pt-pip-timer';
-    root.className = mode === 'overlay' ? 'pt-overlay' : 'pt-full';
+    root.className = 'pt-full';
     root.innerHTML = '<div class="pt-tm"></div>';
     doc.body.appendChild(root);
-    // ワイプを閉じるボタン (マウスを乗せたときだけ見える)。動画のワイプの上でも押せるよう root の外に置く
+    // ワイプを閉じるボタン (マウスを乗せたときだけ見える)
     const close = doc.createElement('button');
     close.type = 'button';
     close.className = 'pt-close';
@@ -1364,10 +931,10 @@ function mountTimerPip(doc, mode) {
     close.addEventListener('click', () => {
         // 自分で隠したワイプは、ページに戻ってくるまで自動では出し直さない
         wipeHiddenByUser = true;
-        closeWipe();
+        closeTimerPip();
     });
     doc.body.appendChild(close);
-    // 一時停止 / 再開ボタン。アイコンと名前は renderTimerPips が状態に合わせて入れる
+    // 一時停止 / 再開ボタン。アイコンと名前は renderTimerPip が状態に合わせて入れる
     const toggle = doc.createElement('button');
     toggle.type = 'button';
     toggle.className = 'pt-toggle';
@@ -1385,29 +952,17 @@ function renderWipeToggle(doc, phase) {
     btn.innerHTML = label === '一時停止' ? WIPE_ICON_PAUSE : WIPE_ICON_PLAY;
 }
 
-function renderTimerPips() {
-    followYouTubeIntoWipe();
-    const docs = [];
-    if (timerPipWindow) docs.push(timerPipWindow.document);
-    try {
-        const yw = YOUTUBE_MANAGER.getPipWindow();
-        if (yw) docs.push(yw.document);
-    } catch (_) { /* 読み込み途中 (YOUTUBE_MANAGER 未定義) */ }
-    if (!docs.length) return;
-    let phase = 'idle', statusText = '', timeText = '';
-    try {
-        phase = phaseOf(status);
-        statusText = statusElement.textContent;
-        timeText = timerElement.textContent;
-    } catch (_) { return; }
-    for (const doc of docs) {
-        const root = doc && doc.getElementById('pt-pip-timer');
-        if (!root) continue;
-        root.dataset.phase = phase;
-        root.querySelector('.pt-tm').textContent = timeText;
-        renderWipeToggle(doc, phase);
-        doc.title = phase === 'idle' ? 'ポモドーロタイマー' : `${timeText} ${statusText}`;
-    }
+function renderTimerPip() {
+    if (!timerPipWindow) return;
+    const doc = timerPipWindow.document;
+    const root = doc && doc.getElementById('pt-pip-timer');
+    if (!root) return;
+    const phase = phaseOf(status);
+    const timeText = timerElement.textContent;
+    root.dataset.phase = phase;
+    root.querySelector('.pt-tm').textContent = timeText;
+    renderWipeToggle(doc, phase);
+    doc.title = phase === 'idle' ? 'ポモドーロタイマー' : `${timeText} ${statusElement.textContent}`;
 }
 
 function isTimerRunning() {
@@ -1426,7 +981,7 @@ function getWipeMode() {
 }
 
 function isWipeOpen() {
-    return !!timerPipWindow || YOUTUBE_MANAGER.isPipOpen();
+    return !!timerPipWindow;
 }
 
 function updateWipeNote() {
@@ -1439,37 +994,19 @@ function updateWipeNote() {
     note.classList.toggle('is-warn', failed);
 }
 
-// タイマー下と YouTube 欄の「ワイプで表示」ボタンを、いまのワイプの状態に合わせる
-function updateWipeButtons() {
-    let open = false;
-    try { open = isWipeOpen(); } catch (_) { return; } // 読み込み途中
-    for (const id of ['timer-pip-btn', 'yt-pip-btn']) {
-        const btn = document.getElementById(id);
-        if (!btn) continue;
-        btn.textContent = open ? 'ワイプを閉じる' : 'ワイプで表示';
-        btn.classList.toggle('btn-secondary', open);
-        btn.classList.toggle('btn-outline-secondary', !open);
-    }
-}
-
-function updateTimerPipButton() {
-    updateWipeButtons();
-}
-
-// ワイプを開く。YouTube 再生中なら動画、それ以外はタイマー。ユーザー操作の直後に呼ぶこと。
-function openWipe(opts = {}) {
-    if (YOUTUBE_MANAGER.isPlaying() && YOUTUBE_MANAGER.canShowPip()) return YOUTUBE_MANAGER.openPip(opts);
-    return openTimerPip(opts);
-}
-
-function closeWipe() {
-    if (timerPipWindow) closeTimerPip();
-    if (YOUTUBE_MANAGER.isPipOpen()) YOUTUBE_MANAGER.closePip();
+// 「ワイプで表示」ボタンを、いまのワイプの状態に合わせる
+function updateWipeButton() {
+    const btn = document.getElementById('timer-pip-btn');
+    if (!btn) return;
+    const open = isWipeOpen();
+    btn.textContent = open ? 'ワイプを閉じる' : 'ワイプで表示';
+    btn.classList.toggle('btn-secondary', open);
+    btn.classList.toggle('btn-outline-secondary', !open);
 }
 
 function toggleWipe() {
-    if (isWipeOpen()) { closeWipe(); return; }
-    openWipe();
+    if (isWipeOpen()) closeTimerPip();
+    else openTimerPip();
 }
 
 // 画面を離れたとき (タブ切替・別アプリへ切替) の自動表示
@@ -1479,7 +1016,7 @@ async function autoOpenWipe() {
     if (!isTimerRunning()) return;
     wipeAutoOpening = true; // blur と visibilitychange が続けて来ても 1 回だけ開く
     try {
-        const ok = await openWipe({ auto: true });
+        const ok = await openTimerPip({ auto: true });
         if (!ok && !isWipeOpen()) wipeAutoFailed = true;
     } finally {
         wipeAutoOpening = false;
@@ -1489,19 +1026,9 @@ async function autoOpenWipe() {
 // 画面に戻ったとき: 自動で開いたワイプだけ閉じる。開けなかったなら案内を出す
 function onWipeReturn() {
     if (timerPipWindow && timerPipAutoOpened) closeTimerPip();
-    YOUTUBE_MANAGER.closeAutoOpenedPip();
     updateWipeNote();
     wipeAutoFailed = false;
     wipeHiddenByUser = false;
-}
-
-// タイマーのワイプを開いている間に YouTube の再生が始まったら、同じ小窓を動画のワイプにする
-// (動画の読み込みはスタート直後には終わっていないため、毎秒の表示更新のついでに確かめる)
-function followYouTubeIntoWipe() {
-    if (!timerPipWindow) return;
-    try {
-        if (YOUTUBE_MANAGER.isPlaying() && YOUTUBE_MANAGER.canShowPip()) swapTimerPipToYouTube();
-    } catch (_) { /* 読み込み途中 */ }
 }
 
 async function openTimerPip(opts = {}) {
@@ -1511,7 +1038,6 @@ async function openTimerPip(opts = {}) {
     let w;
     try {
         // requestWindow はユーザー操作の直後にしか成功しないので、await より前に呼ぶ。
-        // 開くと YouTube のワイプは (ページに 1 つまでなので) ブラウザが閉じる。
         w = await window.documentPictureInPicture.requestWindow({ width: 300, height: 170 });
     } catch (_) {
         return false;
@@ -1520,10 +1046,10 @@ async function openTimerPip(opts = {}) {
     }
     timerPipWindow = w;
     timerPipAutoOpened = !!opts.auto;
-    mountTimerPip(w.document, 'full');
+    mountTimerPip(w.document);
     w.addEventListener('pagehide', () => onTimerPipClosed(w), { once: true });
-    renderTimerPips();
-    updateTimerPipButton();
+    renderTimerPip();
+    updateWipeButton();
     return true;
 }
 
@@ -1538,36 +1064,7 @@ function onTimerPipClosed(w) {
     if (!w || timerPipWindow !== w) return;
     timerPipWindow = null;
     timerPipAutoOpened = false;
-    timerPipFromYouTube = false;
-    updateTimerPipButton();
-}
-
-// YouTube のワイプを、同じ小窓のままタイマーだけの表示に切り替える (#42)
-function swapYouTubePipToTimer() {
-    if (!YOUTUBE_MANAGER.isPipOpen()) return;
-    const r = YOUTUBE_MANAGER.releasePip();
-    if (!r) return;
-    if (timerPipWindow) { try { r.window.close(); } catch (_) {} return; }
-    timerPipWindow = r.window;
-    timerPipAutoOpened = r.auto;
-    timerPipFromYouTube = true;
-    mountTimerPip(r.window.document, 'full');
-    r.window.addEventListener('pagehide', () => onTimerPipClosed(r.window), { once: true });
-    renderTimerPips();
-    updateTimerPipButton();
-}
-
-// YouTube のワイプから切り替えたタイマーのワイプを、動画のワイプに戻す (#42)
-function swapTimerPipToYouTube() {
-    if (!timerPipWindow) return;
-    if (!YOUTUBE_MANAGER.canShowPip() || YOUTUBE_MANAGER.isPipOpen()) return;
-    const w = timerPipWindow;
-    const auto = timerPipAutoOpened;
-    timerPipWindow = null;
-    timerPipAutoOpened = false;
-    timerPipFromYouTube = false;
-    updateTimerPipButton();
-    YOUTUBE_MANAGER.adoptPip(w, { auto });
+    updateWipeButton();
 }
 
 if ('documentPictureInPicture' in window) {
@@ -1594,11 +1091,18 @@ if ('documentPictureInPicture' in window) {
         });
     }
     updateWipeNote();
-    updateWipeButtons();
+    updateWipeButton();
+
+    // Chrome の「自動ピクチャー イン ピクチャー」が働く場合は、ユーザー操作なしでも開ける
+    try {
+        if ('mediaSession' in navigator) {
+            navigator.mediaSession.setActionHandler('enterpictureinpicture', () => autoOpenWipe());
+        }
+    } catch (_) { /* 未対応ブラウザでは登録できないので無視 */ }
 
     // 画面を離れたら自動で出し、戻ったら (自動で開いたものだけ) 閉じる。
     // タブの切り替え (visibilitychange) と、別アプリへの切り替え (window の blur) の両方を見る。
-    // blur はページ内の iframe (YouTube など) をクリックしただけでも起きるので、
+    // blur はページ内の iframe (Voicy など) をクリックしただけでも起きるので、
     // 少し待ってから本当にページからフォーカスが外れたかを確かめる。
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') autoOpenWipe();
@@ -2007,6 +1511,7 @@ const observer = new MutationObserver((mutationsList) => {
 // 拡張機能のツールバーアイコンに残り時間を出すため、タイマーの状態を拡張へ渡す。
 // relay.js (ISOLATED world) が受けて service worker に中継し、service worker が
 // アイコン画像を描き直す。拡張機能が未インストールなら何もしない。
+// (__POMODORO_YT_EXTENSION__ / __pomodoroYt の名前は、更新前の拡張機能でも動くよう変えていない)
 function broadcastTimerState() {
     if (!window.__POMODORO_YT_EXTENSION__) return;
     let phase = 'idle';
@@ -2041,64 +1546,6 @@ observer.observe(statusElement,
         subtree: true // ← これを入れないと characterData は無視される
     }
 );
-
-// 拡張機能 (extension/) から呼ばれるフック。
-// ES module スコープを跨いで呼ぶため明示的に window へ生やす。
-// 引数 urls: YouTube 動画 URL の配列。返り値: { added: 実際に追加された件数 }。
-window.PomodoroTimer = window.PomodoroTimer || {};
-window.PomodoroTimer.addYouTubeUrls = function (urls) {
-    if (!Array.isArray(urls)) return { added: 0 };
-
-    const existingIds = new Set(
-        getYouTubeUrls()
-            .map((u) => YOUTUBE_MANAGER.extractVideoId(u))
-            .filter(Boolean)
-    );
-
-    // 末尾の空行を一旦取り除いて、後で ensureTrailingEmpty() で復元する
-    const last = youtubeListContainer && youtubeListContainer.lastElementChild;
-    const lastInput = last && last.querySelector('input[type="url"]');
-    if (lastInput && lastInput.value.trim() === '') last.remove();
-
-    let added = 0;
-    for (const u of urls) {
-        const id = YOUTUBE_MANAGER.extractVideoId(u);
-        if (!id) continue;
-        if (existingIds.has(id)) continue;
-        addYouTubeUrlInput(u);
-        existingIds.add(id);
-        added++;
-    }
-
-    ensureTrailingEmpty();
-    saveAudioSourceSettings();
-    scheduleUrlRefresh();
-    return { added };
-};
-
-// 拡張機能インストール検出: content script (extension/content.js) が MAIN world で
-// document_start に window.__POMODORO_YT_EXTENSION__ を立てるため、load 完了時点で
-// 同期的にチェックすれば判定できる。未インストールかつ「今後表示しない」が立っていない
-// ときだけ Bootstrap モーダルを表示する。
-const EXT_DISMISS_KEY = 'pomodoro_yt_ext_dismissed';
-window.addEventListener('load', () => {
-    if (window.__POMODORO_YT_EXTENSION__) return;
-    // 初回訪問は使い方案内を優先し、上級者向けの拡張モーダルは重ねて出さない
-    if (welcomeShownOnLoad) return;
-    try {
-        if (localStorage.getItem(EXT_DISMISS_KEY) === 'true') return;
-    } catch (_) { /* localStorage 不可は無視して表示する */ }
-    const modalEl = document.getElementById('extInstallModal');
-    if (!modalEl || typeof bootstrap === 'undefined') return;
-    const modal = new bootstrap.Modal(modalEl);
-    modalEl.addEventListener('hidden.bs.modal', () => {
-        const dismiss = document.getElementById('extDismissForever');
-        if (dismiss && dismiss.checked) {
-            try { localStorage.setItem(EXT_DISMISS_KEY, 'true'); } catch (_) { }
-        }
-    }, { once: true });
-    modal.show();
-});
 
 // ---------------------------------------------------------------------------
 // Google カレンダー連携は廃止した (issue #21)。過去に連携していた人の端末に
@@ -2260,7 +1707,7 @@ function phaseTotalSeconds(st) {
 }
 
 function updateRingAndTitle(remaining) {
-    renderTimerPips();
+    renderTimerPip();
     const total = phaseTotalSeconds(status);
     const ring = ringProgressEl();
     if (ring) {
@@ -2268,9 +1715,6 @@ function updateRingAndTitle(remaining) {
         ring.style.strokeDasharray = String(2 * Math.PI * 46);
         ring.style.strokeDashoffset = String(2 * Math.PI * 46 * (1 - ratio));
     }
-    // シアター表示のバー下端の進捗線用 (経過した割合)
-    document.body.style.setProperty('--pt-elapsed', String(total > 0 ? 1 - Math.min(1, Math.max(0, remaining / total)) : 0));
-    renderYouTubeStrip();
     if (status === undefined || status === STATUS_ENUM.INITIAL.rawValue) {
         document.title = baseTitle();
     } else {
@@ -2349,261 +1793,6 @@ document.getElementById('panel-settings')?.addEventListener('shown.bs.collapse',
     e.target.scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
 
-// ---------------------------------------------------------------------------
-// 再生リストのサムネイル列 (動画の下, #60)。今のモードで流す動画を順に並べ、
-// クリックでその動画へ切り替える。ドラッグ (タッチは長押し) で並び替えられる (#62)。
-// 追加・削除は設定の一覧で行う。
-// var: タイマー表示の更新から初期化前に呼ばれても TDZ で落ちないように
-var ytStripEl = document.getElementById('yt-strip');
-var _ytStripSig = null;
-function renderYouTubeStrip() {
-    if (!ytStripEl) return;
-    const ids = youtubeQueueIds();
-    const sig = ids.join(',');
-    if (sig !== _ytStripSig) {
-        _ytStripSig = sig;
-        ytStripEl.replaceChildren();
-        if (ids.length > 0) {
-            ids.forEach((id, i) => {
-                const b = document.createElement('button');
-                b.type = 'button';
-                b.className = 'yt-strip-item';
-                b.dataset.videoId = id;
-                b.dataset.idx = String(i);
-                b.setAttribute('role', 'listitem');
-                b.setAttribute('aria-label', `${i + 1} 本目の動画を再生`);
-                b.title = 'クリックで再生・ドラッグで並び替え・Delete で削除';
-                const img = document.createElement('img');
-                img.alt = '';
-                img.draggable = false;
-                img.loading = 'lazy';
-                img.src = `https://img.youtube.com/vi/${id}/mqdefault.jpg`;
-                b.appendChild(img);
-                // 右上角の ✕ (マウスオーバーで出る)。ボタンの中にボタンは置けないので span にし、
-                // キーボードでは Delete / Backspace で同じ削除ができる (#64)
-                const del = document.createElement('span');
-                del.className = 'yt-strip-del';
-                del.setAttribute('aria-hidden', 'true');
-                del.title = '再生リストから削除';
-                del.innerHTML = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-                b.appendChild(del);
-                b.addEventListener('click', (e) => {
-                    if (_ytStripSuppressClick) { _ytStripSuppressClick = false; e.preventDefault(); return; }
-                    if (e.target.closest('.yt-strip-del')) { removeYouTubeFromStrip(Number(b.dataset.idx)); return; }
-                    playYouTubeFromStrip(id);
-                });
-                ytStripEl.appendChild(b);
-            });
-            const add = document.createElement('button');
-            add.type = 'button';
-            add.className = 'yt-strip-item yt-strip-add';
-            add.setAttribute('aria-label', '再生リストを編集');
-            add.title = '再生リストを編集';
-            add.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
-            add.addEventListener('click', openSettingsPanel);
-            ytStripEl.appendChild(add);
-        }
-    }
-    const cur = YOUTUBE_MANAGER.currentVideoId;
-    ytStripEl.querySelectorAll('.yt-strip-item[data-video-id]').forEach((el) => {
-        const on = el.dataset.videoId === cur;
-        el.classList.toggle('is-current', on);
-        if (on) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current');
-    });
-}
-
-// ---------------------------------------------------------------------------
-// サムネイル列のドラッグ並び替え (#62)
-// マウスは 6px 動かしたら、タッチは長押し (350ms) でつかむ。普通のスワイプは横スクロールのまま。
-// 離したら設定の一覧の該当行も同じ順に入れ替えて保存し、再生にも反映する
-// (設定一覧でのドラッグと同じく、先頭が変わったときだけ頭から流し直す)。
-var _ytStripDrag = null;
-var _ytStripSuppressClick = false;
-const YT_STRIP_LONGPRESS_MS = 350;
-
-// 今のモードで再生対象になっている一覧の行 (= サムネイル列と同じ並び・同じ数)
-function activeYouTubeRows() {
-    if (!youtubeListContainer) return [];
-    const study = currentYouTubeMode() === 'study';
-    return Array.from(youtubeListContainer.querySelectorAll('.yt-url-row')).filter((row) => {
-        const input = row.querySelector('input[type="url"]');
-        const url = input ? input.value.trim() : '';
-        if (!url || !YOUTUBE_MANAGER.extractVideoId(url)) return false;
-        const check = row.querySelector('.yt-study-check');
-        const isStudy = check ? check.checked : false;
-        return study ? isStudy : !isStudy;
-    });
-}
-
-// order[k] = 新しい k 番目に来る、元の並びでの番号。もう一方のモードの行の位置は動かさない。
-function applyYouTubeStripOrder(order) {
-    const rows = activeYouTubeRows();
-    if (order.length !== rows.length) return;
-    if (order.every((v, k) => v === k)) return;
-    const before = youtubeQueueIds();
-    const marks = rows.map((row) => {
-        const mark = document.createComment('');
-        row.replaceWith(mark);
-        return mark;
-    });
-    marks.forEach((mark, k) => mark.replaceWith(rows[order[k]]));
-    saveAudioSourceSettings();
-    const after = youtubeQueueIds();
-    if (after.join(',') === before.join(',')) return;
-    reorderYouTubeQueue((after[0] || null) !== (before[0] || null));
-}
-
-// サムネイルの ✕: 設定の一覧から該当行を消す (設定一覧の ✕ と同じ処理)。
-// 流している動画を消したら、次の動画へ進む (scheduleUrlRefresh が今の一覧で流し直す)。
-function removeYouTubeFromStrip(idx) {
-    const row = activeYouTubeRows()[idx];
-    if (!row) return;
-    row.remove();
-    ensureTrailingEmpty();
-    saveAudioSourceSettings();
-    scheduleUrlRefresh();
-    renderYouTubeStrip();
-}
-
-function ytStripItems() {
-    return ytStripEl ? Array.from(ytStripEl.querySelectorAll('.yt-strip-item[data-video-id]')) : [];
-}
-
-function commitYouTubeStripDom() {
-    const order = ytStripItems().map((el) => Number(el.dataset.idx));
-    applyYouTubeStripOrder(order);
-}
-
-function startYouTubeStripDrag() {
-    const d = _ytStripDrag;
-    if (!d || d.active) return;
-    d.active = true;
-    clearTimeout(d.timer);
-    try { d.item.setPointerCapture(d.pointerId); } catch (_) { /* 無視 */ }
-    d.item.classList.add('is-dragging');
-    ytStripEl.classList.add('is-sorting');
-    if (d.pointerType === 'touch' && navigator.vibrate) { try { navigator.vibrate(10); } catch (_) {} }
-}
-
-function moveYouTubeStripDrag(clientX) {
-    const d = _ytStripDrag;
-    const others = ytStripItems().filter((el) => el !== d.item);
-    const next = others.find((el) => {
-        const r = el.getBoundingClientRect();
-        return clientX < r.left + r.width / 2;
-    });
-    const anchorEl = next || ytStripEl.querySelector('.yt-strip-add');
-    if (anchorEl !== d.item.nextElementSibling) ytStripEl.insertBefore(d.item, anchorEl);
-    // 端に寄せたら列をスクロールする
-    const box = ytStripEl.getBoundingClientRect();
-    const edge = 40;
-    if (clientX < box.left + edge) ytStripEl.scrollLeft -= 12;
-    else if (clientX > box.right - edge) ytStripEl.scrollLeft += 12;
-}
-
-function endYouTubeStripDrag(commit) {
-    const d = _ytStripDrag;
-    _ytStripDrag = null;
-    if (!d) return;
-    clearTimeout(d.timer);
-    if (!d.active) return;
-    d.item.classList.remove('is-dragging');
-    ytStripEl.classList.remove('is-sorting');
-    _ytStripSuppressClick = true;
-    setTimeout(() => { _ytStripSuppressClick = false; }, 400);
-    if (commit) commitYouTubeStripDom();
-    else { _ytStripSig = null; renderYouTubeStrip(); }
-}
-
-if (ytStripEl) {
-    ytStripEl.addEventListener('pointerdown', (e) => {
-        const item = e.target.closest('.yt-strip-item[data-video-id]');
-        if (!item || (e.pointerType === 'mouse' && e.button !== 0)) return;
-        if (e.target.closest('.yt-strip-del')) return; // ✕ からはドラッグを始めない
-        endYouTubeStripDrag(false);
-        _ytStripDrag = {
-            item, pointerId: e.pointerId, pointerType: e.pointerType,
-            startX: e.clientX, startY: e.clientY, active: false, timer: null,
-        };
-        if (e.pointerType !== 'mouse') {
-            _ytStripDrag.timer = setTimeout(startYouTubeStripDrag, YT_STRIP_LONGPRESS_MS);
-        }
-    });
-    ytStripEl.addEventListener('pointermove', (e) => {
-        const d = _ytStripDrag;
-        if (!d || e.pointerId !== d.pointerId) return;
-        if (!d.active) {
-            const dist = Math.hypot(e.clientX - d.startX, e.clientY - d.startY);
-            if (d.pointerType === 'mouse') {
-                if (dist > 6) startYouTubeStripDrag();
-                else return;
-            } else {
-                // 長押しの前に指が動いた = スクロールしたい
-                if (dist > 10) endYouTubeStripDrag(false);
-                return;
-            }
-        }
-        e.preventDefault();
-        moveYouTubeStripDrag(e.clientX);
-    });
-    ytStripEl.addEventListener('pointerup', (e) => {
-        if (_ytStripDrag && e.pointerId === _ytStripDrag.pointerId) endYouTubeStripDrag(true);
-    });
-    ytStripEl.addEventListener('pointercancel', (e) => {
-        if (_ytStripDrag && e.pointerId === _ytStripDrag.pointerId) endYouTubeStripDrag(true);
-    });
-    // つかんでいる間はタッチでページ / 列がスクロールしないようにする
-    ytStripEl.addEventListener('touchmove', (e) => {
-        if (_ytStripDrag && _ytStripDrag.active) e.preventDefault();
-    }, { passive: false });
-    // 長押しで出る画像メニューを抑える
-    ytStripEl.addEventListener('contextmenu', (e) => {
-        if (e.target.closest('.yt-strip-item[data-video-id]')) e.preventDefault();
-    });
-    // キーボード: Delete / Backspace で削除し、隣のサムネイルへフォーカスを移す
-    ytStripEl.addEventListener('keydown', (e) => {
-        if (e.key !== 'Delete' && e.key !== 'Backspace') return;
-        const item = e.target.closest('.yt-strip-item[data-video-id]');
-        if (!item) return;
-        e.preventDefault();
-        const pos = ytStripItems().indexOf(item);
-        removeYouTubeFromStrip(Number(item.dataset.idx));
-        const rest = ytStripItems();
-        (rest[Math.min(pos, rest.length - 1)] || ytStripEl.querySelector('.yt-strip-add'))?.focus();
-    });
-    // キーボード: Alt + ← / → で 1 つずつ動かす
-    ytStripEl.addEventListener('keydown', (e) => {
-        if (!e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
-        const item = e.target.closest('.yt-strip-item[data-video-id]');
-        if (!item) return;
-        const items = ytStripItems();
-        const from = items.indexOf(item);
-        const to = from + (e.key === 'ArrowLeft' ? -1 : 1);
-        if (to < 0 || to >= items.length) return;
-        e.preventDefault();
-        const order = items.map((el) => Number(el.dataset.idx));
-        [order[from], order[to]] = [order[to], order[from]];
-        applyYouTubeStripOrder(order);
-        renderYouTubeStrip();
-        ytStripItems()[to]?.focus();
-    });
-}
-
-function playYouTubeFromStrip(videoId) {
-    // キューを今のモードの並びにそろえてから切り替える (鳴らしていないときは頭出しだけ)
-    if (isPlayingState() && sourceKind(currentSourceKey) === 'youtube') {
-        YOUTUBE_MANAGER.queue = youtubeQueueIds();
-    }
-    YOUTUBE_MANAGER.jumpTo(videoId);
-    renderYouTubeStrip();
-}
-
-function openSettingsPanel() {
-    const panel = document.getElementById('panel-settings');
-    if (!panel || panel.classList.contains('show')) return;
-    document.getElementById('panel-settings-toggle')?.click();
-}
-
 // 設定の引き出しは Esc で閉じる
 document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
@@ -2611,38 +1800,6 @@ document.addEventListener('keydown', (e) => {
     if (!panel || !panel.classList.contains('show')) return;
     if (document.querySelector('.modal.show')) return;
     document.getElementById('panel-settings-toggle')?.click();
-});
-
-// ---------------------------------------------------------------------------
-// シアター表示 (#60): タイマーを上部のバーにして動画を全幅で見せる。オン/オフは保存する。
-const THEATER_KEY = 'pomodoro_theater';
-const theaterBtn = document.getElementById('theater-btn');
-function applyTheater(on) {
-    document.body.classList.toggle('theater', on);
-    if (theaterBtn) {
-        theaterBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
-        const label = document.getElementById('theater-btn-label');
-        if (label) label.textContent = on ? '通常表示に戻す' : 'シアター表示';
-    }
-}
-let theaterOn = false;
-try { theaterOn = localStorage.getItem(THEATER_KEY) === '1'; } catch (_) { /* 無視 */ }
-applyTheater(theaterOn);
-theaterBtn?.addEventListener('click', () => {
-    theaterOn = !theaterOn;
-    applyTheater(theaterOn);
-    try { localStorage.setItem(THEATER_KEY, theaterOn ? '1' : '0'); } catch (_) { /* 無視 */ }
-});
-// t キーでシアター表示を切り替える (#66。YouTube と同じキー)。ボタンが出ているとき
-// (YouTube を流しているとき) だけ効く。入力欄では文字入力を優先する。
-document.addEventListener('keydown', (e) => {
-    if (e.key !== 't' && e.key !== 'T') return;
-    if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
-    const t = e.target;
-    if (t && t.closest && t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], .modal.show')) return;
-    if (!theaterBtn || theaterBtn.offsetParent === null) return;
-    e.preventDefault();
-    theaterBtn.click();
 });
 
 main();

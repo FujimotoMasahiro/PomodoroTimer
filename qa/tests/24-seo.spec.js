@@ -64,11 +64,6 @@ test('検索エンジン向けの説明文が h2 付きで画面にある', asyn
   await expect(page.locator('.about')).toContainText('ポモドーロ・テクニックとは');
 });
 
-test('ワイプ用の中継ページは検索結果に出さない', async ({ request }) => {
-  const body = await (await request.get('/pip.html')).text();
-  expect(body).toContain('<meta name="robots" content="noindex">');
-});
-
 test.describe('GA4 イベント', () => {
   test('スタートで timer_start を送る (音源つき)', async ({ page }) => {
     await gotoApp(page);

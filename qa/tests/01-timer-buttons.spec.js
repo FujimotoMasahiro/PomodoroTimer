@@ -91,7 +91,7 @@ test.describe('タイマー: 状態遷移とボタン可視性', () => {
 test.describe('UX: console エラー監視', () => {
   test('一連の操作で console error / pageerror が出ない', async ({ page }) => {
     const errors = [];
-    // フィクスチャが外部依存(gtag/YouTube/Voicy)を意図的に abort するため、
+    // フィクスチャが外部依存(gtag/Voicy)を意図的に abort するため、
     // それ由来のリソース読込失敗ノイズは除外し、アプリ起因のエラーだけを見る。
     const isBlockedNoise = (t) => /Failed to load resource|net::ERR_FAILED|ERR_BLOCKED/.test(t);
     page.on('console', (m) => m.type() === 'error' && !isBlockedNoise(m.text()) && errors.push(m.text()));

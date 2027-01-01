@@ -1,14 +1,11 @@
 // テストを決定論的・オフライン耐性のあるものにするための共通ヘルパー。
-// 外部依存（gtag / YouTube IFrame API・サムネ / Voicy）はブロックし、
-// Bootstrap CDN だけは通す（モーダル・レイアウト確認に必要なため）。
+// 外部依存（gtag / Voicy）はブロックし、
+// Bootstrap CDN だけは通す（設定パネル・レイアウト確認に必要なため）。
 import { test as base, expect } from '@playwright/test';
 
 const NOISE_HOSTS = [
   'googletagmanager.com',
   'google-analytics.com',
-  'www.youtube.com/iframe_api',
-  'img.youtube.com',
-  'i.ytimg.com',
   'voicy.jp',
 ];
 
@@ -16,7 +13,6 @@ const NOISE_HOSTS = [
  * 外部ノイズをブロックして index.html を開く。
  * @param {import('@playwright/test').Page} page
  * @param {object} opts
- * @param {boolean} opts.dismissExtModal 拡張モーダルを出さない（既定 true）
  * @param {boolean} opts.dismissWelcome 初回の使い方案内を出さない（既定 true）
  * @param {boolean} opts.openSettings サイドバーの「設定」を開いた状態で開く（既定 true）。
  *   本番の既定は「設定=畳む」だが、多くの spec は設定内の入力を直接操作するため、
@@ -25,7 +21,7 @@ const NOISE_HOSTS = [
  * @param {Record<string,string>} opts.localStorage 事前に流し込む localStorage
  */
 export async function gotoApp(page, opts = {}) {
-  const { dismissExtModal = true, dismissWelcome = true, openSettings = true, localStorage: ls = {} } = opts;
+  const { dismissWelcome = true, openSettings = true, localStorage: ls = {} } = opts;
 
   // 外部リクエストはアプリのロジックに影響しない範囲でブロックして高速・安定化
   await page.route('**/*', (route) => {
@@ -35,7 +31,6 @@ export async function gotoApp(page, opts = {}) {
   });
 
   const seed = { ...ls };
-  if (dismissExtModal) seed['pomodoro_yt_ext_dismissed'] = 'true';
   if (dismissWelcome) seed['pomodoro_welcome_seen'] = 'true';
   if (openSettings && !('pomodoro_sidebar_panels' in seed)) {
     seed['pomodoro_sidebar_panels'] = JSON.stringify({ settings: true });

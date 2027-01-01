@@ -17,11 +17,11 @@ npx playwright install chromium
 npm test            # 全テスト（ヘッドレス）
 npm run test:headed # ブラウザを見ながら
 npm run report      # 直近の HTML レポートを開く
-npx playwright test 03-youtube-queue   # 個別
+npx playwright test 22-timer-pip   # 個別
 ```
 
 - 静的サーバは `playwright.config.js` の `webServer` が `python3 -m http.server 5500`（リポジトリ root を配信）を自動起動します。VSCode Live Server を 5500 で立てっぱなしでも `reuseExistingServer` で再利用します。
-- 外部依存（gtag / YouTube IFrame API・サムネ / Voicy）は `tests/fixtures.js` でブロックして決定論化しています。Bootstrap CDN だけは通します（モーダル表示の確認に必要）。本物の YouTube/Voicy 再生を見たいときは `--headed` で手動探索してください。
+- 外部依存（gtag / Voicy）は `tests/fixtures.js` でブロックして決定論化しています。Bootstrap CDN だけは通します（設定パネルの開閉に必要）。本物の Voicy 再生を見たいときは `--headed` で手動探索してください。
 
 ## 開発エージェントとの連携（「やりとり」ルール）
 
@@ -38,7 +38,7 @@ npx playwright test 03-youtube-queue   # 個別
 ```
 ## [BUG-001] <一行サマリ>
 - severity: blocker | high | medium | low | ux-nit
-- area: timer / audio / youtube / voicy / persistence / ux / a11y
+- area: timer / audio / voicy / persistence / ux / a11y
 - repro:
   1. ...
   2. ...
@@ -59,6 +59,6 @@ qa/
 │   ├── fixtures.js              共通ヘルパー（外部依存ブロック / 状態ヘルパー）
 │   ├── 01-timer-buttons.spec.js タイマー状態機械・ボタン可視性・console エラー
 │   ├── 02-audio-sources.spec.js 音源切替・アクティブ音源カード・永続化
-│   └── 03-youtube-queue.spec.js YouTube 再生リスト・extractVideoId・拡張フック・モーダル
+│   └── …                       対応表はリポジトリ直下の CLAUDE.md
 └── reports/                     バグレポート / スクショ / Playwright レポート
 ```

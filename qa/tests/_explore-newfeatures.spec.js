@@ -76,6 +76,20 @@ test.describe('探索: サイドバーのアコーディオン（設定）', () 
     await page.locator('.settings-col').screenshot({ path: `${SHOT_DIR}/settings-panel.png` });
   });
 
+  test('PC では設定が右から重なり、音の列は縮まない。Esc で閉じる (#60)', async ({ page }) => {
+    await page.setViewportSize({ width: 1470, height: 900 });
+    await gotoRaw(page);
+    const width = async () => (await page.locator('.main-col').boundingBox()).width;
+    const before = await width();
+    await page.locator('#panel-settings-toggle').click();
+    await expect(page.locator('.settings-col')).toBeVisible();
+    expect(await width()).toBe(before);
+    const col = await page.locator('.settings-col').boundingBox();
+    expect(Math.round(col.x + col.width)).toBe(1470);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#panel-settings')).not.toHaveClass(/show/);
+  });
+
   // 触れない項目は置かない（2026-08-29 削除）
   test('「今後バージョンアップにて〜」の無効フォームは無い', async ({ page }) => {
     await gotoRaw(page);

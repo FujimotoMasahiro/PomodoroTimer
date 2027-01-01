@@ -42,12 +42,4 @@ test.describe('初めての人向けの使い方案内', () => {
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('pomodoro_sidebar_panels')));
     expect(saved.settings).toBe(true);
   });
-
-  test('案内を出した初回訪問では拡張機能モーダルを重ねて出さない', async ({ page }) => {
-    await gotoApp(page, { dismissWelcome: false, dismissExtModal: false, openSettings: false });
-    await expect(page.locator(guide)).toBeVisible();
-    await page.waitForLoadState('load');
-    await page.waitForTimeout(500);
-    await expect(page.locator('#extInstallModal')).toBeHidden();
-  });
 });
