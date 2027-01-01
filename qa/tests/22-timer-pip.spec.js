@@ -1,7 +1,7 @@
 // タイマーのワイプ表示 (Document Picture-in-Picture) の検証。
 //  - 対応ブラウザでのみ「ワイプで表示」を出す
 //  - 小窓に残り時間・状態を大きく出し、毎秒追従する。状態色も変わる
-//  - 小窓の右下の半透明ボタンで一時停止 / 再開できる (メインのボタンと同じ動き)
+//  - 小窓の中央のボタン (マウスを乗せたときだけ出る) で一時停止 / 再開できる (メインのボタンと同じ動き)
 //  - タイマーが動いている間にタブを離れると自動で開き、戻ると閉じる (設定で無効化可)
 //  - 待機中・一時停止中は自動で開かない
 // 実 PiP は使えないため、requestWindow は「ページ内の about:blank iframe の window を返す」スタブにする。
@@ -193,18 +193,24 @@ test.describe('タイマーのワイプ表示 (Document PiP)', () => {
     await expect(page.locator('#wipe-auto')).toBeChecked();
   });
 
-  test('右下の半透明ボタンで スタート → 一時停止 → 再開 できる', async ({ page }) => {
+  test('中央のボタンはマウスを乗せたときだけ出て、スタート → 一時停止 → 再開 できる', async ({ page }) => {
     await page.addInitScript(stubDocumentPip);
     await gotoApp(page);
     await page.click('#timer-pip-btn');
     const toggle = pip(page).locator('.pt-toggle');
-    await page.mouse.move(5, 5); // マウスを乗せていなくても半透明で見えている
-    await expect.poll(() => toggle.evaluate((el) => getComputedStyle(el).opacity)).toBe('0.6');
+    await page.mouse.move(5, 5); // ワイプの外では見えない
+    await expect.poll(() => toggle.evaluate((el) => getComputedStyle(el).opacity)).toBe('0');
+    await page.locator('#__fake-pip').hover({ position: { x: 10, y: 10 } });
+    await expect.poll(() => toggle.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+    // 小窓 (300x170) の中央に大きく出る
+    const r = await toggle.evaluate((el) => { const b = el.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, w: b.width }; });
+    expect(Math.abs(r.x - 150)).toBeLessThan(3);
+    expect(Math.abs(r.y - 85)).toBeLessThan(3);
+    expect(r.w).toBeGreaterThan(70);
     await expect(toggle).toHaveAttribute('aria-label', 'スタート');
     await toggle.click();
     await expect(page.locator('#status')).toHaveText('作業中');
     await expect(toggle).toHaveAttribute('aria-label', '一時停止');
-    await expect.poll(() => toggle.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
 
     await toggle.click();
     await expect(pip(page).locator('#pt-pip-timer')).toHaveAttribute('data-phase', 'pause');

@@ -83,6 +83,7 @@ test.describe('YouTube を再生していない間は動画のワイプを出さ
     await page.click('#yt-pip-btn');
     await expectVideoWipe(page);
     const toggle = pip(page).locator('.pt-toggle');
+    await page.locator('#__fake-pip').hover(); // ボタンはマウスを乗せている間だけ押せる
     await toggle.click();
     await expectTimerWipe(page);
     await expect(toggle).toHaveAttribute('aria-label', '再開');
