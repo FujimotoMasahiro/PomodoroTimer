@@ -4,10 +4,10 @@
 
 ## 構成
 - `index.html` … 画面。Bootstrap 5（CDN）。
-- `PomodoroTimerController.js` … 状態機械（`STATUS_ENUM`）・ボタン制御・音源切替・YouTube 再生リスト・Wake Lock・拡張モーダル。
-- `MusicManager.js` … `MusicManager`（audio 要素）/ `VoicyManager`（iframe）/ `YouTubeManager`（IFrame API）/ `LocalMediaManager`（ローカルの音源・動画。先頭を再生し終わったら末尾へ回す「ロケットえんぴつ式」）。
-- `pip.html` … YouTube のワイプ表示 (Document Picture-in-Picture) の小窓に読み込む中継ページ。小窓は about:blank 扱いで YouTube を直接埋め込むとエラー 153 になるため、同一オリジンのこのページの中で再生する。
-- `extension/` … Chrome 拡張。YouTube タブの一括追加と、見終わった動画の再生履歴への記録 (履歴書き込み API は存在しないため、バックグラウンドタブで実再生する)。
+- `PomodoroTimerController.js` … 状態機械（`STATUS_ENUM`）・ボタン制御・音源切替・タイマーのワイプ・Wake Lock。
+- `MusicManager.js` … `MusicManager`（audio 要素）/ `VoicyManager`（iframe）/ `LocalMediaManager`（ローカルの音源・動画。先頭を再生し終わったら末尾へ回す「ロケットえんぴつ式」）。
+- `extension/` … Chrome 拡張。ツールバーのアイコンに残り時間を出す。
+- YouTube 関連（音源・動画ワイプ・シアター表示・拡張のタブ取り込み）は 2027-01-01 に廃止した（issue #74）。`localStorage` の旧データは消さずに残している。
 - `qa/` … QA / Playwright 一式（**アプリ本体ではない**）。`qa/README.md` 参照。
 
 ## 🔁 QAルール（必須・このリポジトリの取り決め）
@@ -36,21 +36,18 @@ spec 対応表:
 | --- | --- |
 | タイマーの状態機械・ボタン | `01-timer-buttons` / `04-timer-drift` |
 | 音源切替・BGM | `02-audio-sources` / `10-bgm-playback-rate-lock` / `22-source-switch`（再生中の音源プルダウン切替） |
-| YouTube 再生リスト・モード | `03-youtube-queue` / `05-youtube-mode-progress` |
-| ワイプ全般（`openWipe` / `autoOpenWipe` / 出すタイミング `#wipe-mode`・`openTimerPip` / `renderTimerPips`・YouTube ワイプへの残り時間の重ね表示） | `22-timer-pip` / `15-youtube-pip` / `23-youtube-pip-break`（YouTube を止めたら動画のワイプをタイマー表示に切替） |
-| YouTube のワイプ表示 (PiP)・`pip.html` | `15-youtube-pip`（再生キューも触るなら `03-youtube-queue` / `05-youtube-mode-progress`） |
+| ワイプ全般（`openTimerPip` / `autoOpenWipe` / `renderTimerPip`・自動表示スイッチ `#wipe-auto`） | `22-timer-pip` |
 | ローカルファイル再生・一覧 | `13-local-media`（音源切替も触るなら `02-audio-sources`） |
 | 画面レイアウト・サイドバー | `_explore-newfeatures` / `17-gcal-removed` |
 | `<head>` のメタ情報・Voicy の既定 URL | `18-public-defaults`（Voicy 再生も触るなら `02-audio-sources`） |
 | デスクトップ通知（設定スイッチ・フェーズ切替時の通知） | `19-desktop-notifications`（状態機械も触るなら `01-timer-buttons` / `04-timer-drift`） |
 | 状態ごとの色・リング・次のフェーズの案内・タブ名・Space キー（`updatePhaseUI` / `body[data-phase]`） | `21-phase-ui`（状態機械も触るなら `01-timer-buttons` / `04-timer-drift`） |
-| 動画まわりのレイアウト（設定の引き出し・再生リストのサムネイル列 `#yt-strip`・シアター表示 `body.theater` / `pomodoro_theater` / t キー） | `25-video-layout` / `26-yt-strip-reorder`（サムネイル列のドラッグ並べ替え）/ `_explore-newfeatures`（ローカルの一覧も触るなら `13-local-media`） |
+| 設定の引き出し（PC で右から重なる・Esc で閉じる） | `_explore-newfeatures` |
 | SEO（title / OGP / 構造化データ・`robots.txt` / `sitemap.xml`・画面下の説明文と FAQ）・GA4 イベント（`trackEvent`） | `24-seo`（`<head>` も触るなら `18-public-defaults`） |
-| 拡張アイコンの残り時間表示（`TIMER_STATE` 送信・`extension/timer-icon.js`） | `20-extension-timer-icon`（状態機械も触るなら `01-timer-buttons` / `04-timer-drift`） |
-| 拡張アイコンの YouTube タブ取り込み（`extension/background.js` の `collectYouTubeTabs`・全ウィンドウ / アプリ窓のタイマー探索） | `27-extension-all-windows`（実際の `extension/` を読み込む。ページ側フックも触るなら `03-youtube-queue`） |
+| 拡張アイコンの残り時間表示（`TIMER_STATE` 送信・`extension/timer-icon.js`） | `20-extension-timer-icon` / `27-extension-load`（実際の `extension/` を読み込む）。状態機械も触るなら `01-timer-buttons` / `04-timer-drift` |
 
 ハマりどころ:
-- 設定は**選んでいる音源の分だけ**表示する。spec で Voicy URL / YouTube 一覧 /
+- 設定は**選んでいる音源の分だけ**表示する。spec で Voicy URL /
   ローカル一覧を触るときは、先に `#work-source` などでその音源を選ぶこと。
 - 設定パネル（`#panel-settings`、ヘッダーの「設定」で開閉）は既定で畳まれ、畳んでいる間は `.settings-col` ごと非表示。`gotoApp` が `pomodoro_sidebar_panels` を
   seed して開いた状態から始める（`openSettings: false` で素の状態にできる）。
@@ -78,4 +75,4 @@ spec 対応表:
 ## テスト実行メモ
 - 静的サーバはポート 5500（`qa/playwright.config.js` の webServer が `python3 -m http.server 5500` を起動、既存の Live Server があれば再利用）。
 - Google カレンダー連携は 2026-11-23 に廃止した（issue #21）。起動時に旧 `pomodoro_gcal_*` キーを削除する。
-- 外部依存（gtag / YouTube IFrame API・サムネ / Voicy）は `qa/tests/fixtures.js` でブロックして決定論化。実 YouTube/Voicy・Wake Lock は `cd qa && npm run test:headed` で手動確認。
+- 外部依存（gtag / Voicy）は `qa/tests/fixtures.js` でブロックして決定論化。実 Voicy・Wake Lock は `cd qa && npm run test:headed` で手動確認。

@@ -5,14 +5,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ポモドーロタイマー | 無料・登録不要のオンライン集中タイマー</title>
-    <meta name="description" content="無料・登録不要ですぐ使えるポモドーロタイマー。25分の作業と5分の休憩を自動でくり返し、作業用BGM・YouTube・Voicy・手元の音楽ファイルを流しながら勉強や仕事に集中できます。PC・スマホのブラウザで使えます。">
+    <meta name="description" content="無料・登録不要ですぐ使えるポモドーロタイマー。25分の作業と5分の休憩を自動でくり返し、作業用BGM・Voicy・手元の音楽ファイルを流しながら勉強や仕事に集中できます。PC・スマホのブラウザで使えます。">
     <meta name="theme-color" content="#c8401f">
     <link rel="canonical" href="https://pomodorotimer.manabicodelab.com/">
     <!-- OGP / SNS で共有されたときの表示 -->
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="ポモドーロタイマー">
     <meta property="og:title" content="ポモドーロタイマー | 無料・登録不要のオンライン集中タイマー">
-    <meta property="og:description" content="25分の作業と5分の休憩を自動でくり返す無料のポモドーロタイマー。作業用BGM・YouTube・Voicy・手元の音楽ファイルを流しながら集中できます。">
+    <meta property="og:description" content="25分の作業と5分の休憩を自動でくり返す無料のポモドーロタイマー。作業用BGM・Voicy・手元の音楽ファイルを流しながら集中できます。">
     <meta property="og:locale" content="ja_JP">
     <meta property="og:url" content="https://pomodorotimer.manabicodelab.com/">
     <meta property="og:image" content="https://pomodorotimer.manabicodelab.com/img/ogp.png">
@@ -21,7 +21,7 @@
     <meta property="og:image:alt" content="ポモドーロタイマー：作業25分・休憩5分を自動でくり返す無料のオンライン集中タイマー">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="ポモドーロタイマー | 無料・登録不要のオンライン集中タイマー">
-    <meta name="twitter:description" content="25分の作業と5分の休憩を自動でくり返す無料のポモドーロタイマー。BGM・YouTube・Voicyを流しながら集中できます。">
+    <meta name="twitter:description" content="25分の作業と5分の休憩を自動でくり返す無料のポモドーロタイマー。BGM・Voicyを流しながら集中できます。">
     <meta name="twitter:image" content="https://pomodorotimer.manabicodelab.com/img/ogp.png">
     <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png">
     <link rel="icon" type="image/png" sizes="192x192" href="img/favicon-192.png">
@@ -43,7 +43,7 @@
                 "@id": "https://pomodorotimer.manabicodelab.com/#app",
                 "name": "ポモドーロタイマー",
                 "url": "https://pomodorotimer.manabicodelab.com/",
-                "description": "無料・登録不要ですぐ使えるポモドーロタイマー。25分の作業と5分の休憩を自動でくり返し、作業用BGM・YouTube・Voicy・手元の音楽ファイルを流しながら勉強や仕事に集中できます。PC・スマホのブラウザで使えます。",
+                "description": "無料・登録不要ですぐ使えるポモドーロタイマー。25分の作業と5分の休憩を自動でくり返し、作業用BGM・Voicy・手元の音楽ファイルを流しながら勉強や仕事に集中できます。PC・スマホのブラウザで使えます。",
                 "image": "https://pomodorotimer.manabicodelab.com/img/ogp.png",
                 "applicationCategory": "ProductivityApplication",
                 "operatingSystem": "Windows, macOS, Linux, iOS, Android (Web ブラウザ)",
@@ -54,7 +54,7 @@
                 "featureList": [
                     "25分の作業と5分の休憩を自動でくり返す",
                     "4回ごとに長めの休憩",
-                    "作業用BGM・YouTube・Voicy・手元の音楽/動画ファイルの再生",
+                    "作業用BGM・Voicy・手元の音楽/動画ファイルの再生",
                     "残り時間のワイプ表示（ピクチャー・イン・ピクチャー）",
                     "デスクトップ通知",
                     "会員登録不要・設定はブラウザに保存"
@@ -168,13 +168,10 @@
             letter-spacing: -.02em;
         }
 
-        .yt-url-row.dragging { opacity: 0.4; }
-        .yt-url-row .drag-handle { font-weight: bold; }
-
         /* ===== 画面構成 (DESIGN.md「余白・形」) =====
            スマホ: タイマー → いま流れている音 → 設定 の 1 カラム。
            PC (992px〜): 左にタイマー (sticky で常に見える) / 右に音。設定は右から重なる引き出しで、
-           開いてもレイアウトを縮めない (動画を大きく見せるため, #60)。 */
+           開いてもレイアウトを縮めない (#60)。 */
         .app-shell {
             max-width: 1600px;
             margin: 0 auto;
@@ -327,88 +324,9 @@
             body[data-phase="work"] .phase-chip::before { animation: none; }
         }
 
-        /* ===== 再生リスト (動画の下のサムネイル列, #60) ===== */
-        .yt-strip { display: flex; gap: 8px; overflow-x: auto; padding: 10px 10px 4px 0; scrollbar-width: thin; }
-        .yt-strip:empty { display: none; }
-        .yt-strip-item {
-            flex: none; width: 112px; aspect-ratio: 16 / 9; padding: 0; border: 2px solid transparent; border-radius: 6px;
-            overflow: hidden; background: var(--pt-chip); cursor: pointer;
-        }
-        /* ✕ を右上角にはみ出させるため、動画のサムネイルは角丸を画像側で切る (#64) */
-        .yt-strip-item[data-video-id] { position: relative; overflow: visible; touch-action: pan-x; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-        .yt-strip-item img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; border-radius: 4px; }
-        .yt-strip-del {
-            position: absolute; top: -9px; right: -9px; width: 18px; height: 18px; border-radius: 50%;
-            display: grid; place-items: center; color: #fff; background: var(--pt-ink);
-            box-shadow: 0 0 0 1.5px var(--pt-surface); opacity: 0; pointer-events: none; transition: opacity .12s;
-        }
-        .yt-strip-del:hover { background: var(--pt-work); }
-        .yt-strip-item:hover .yt-strip-del, .yt-strip-item:focus-visible .yt-strip-del { opacity: 1; pointer-events: auto; }
-        .yt-strip.is-sorting .yt-strip-del { opacity: 0 !important; pointer-events: none !important; }
-        /* マウスが無い端末 (スマホ等) は常に出す */
-        @media (hover: none) { .yt-strip-item[data-video-id] .yt-strip-del { opacity: 1; pointer-events: auto; } }
-        .yt-strip.is-sorting { cursor: grabbing; }
-        .yt-strip.is-sorting .yt-strip-item { cursor: grabbing; }
-        .yt-strip-item.is-dragging { opacity: .85; transform: translateY(-3px) scale(1.04); border-color: var(--ph-btn); box-shadow: 0 6px 16px rgba(0,0,0,.18); }
-        .yt-strip-item:hover { border-color: var(--pt-line); }
-        .yt-strip-item.is-current { border-color: var(--ph-btn); }
-        .yt-strip-add { display: grid; place-items: center; color: var(--pt-muted); border: 1px dashed var(--pt-line); background: var(--pt-surface); }
-        .yt-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
-        .theater-btn { display: none !important; }
-        body[data-video="youtube"] .theater-btn { display: inline-flex !important; }
-        .theater-btn[aria-pressed="true"] { color: var(--pt-ink); background: var(--pt-chip); }
-
-        /* ===== シアター表示 (#60, #66): YouTube のシアターモードのように、ヘッダーのすぐ下へ
-           画面の横幅いっぱい (黒帯) で動画を出し、その下にタイマーのバーと再生リストを並べる。
-           「シアター表示」(または t キー) がオンで、いま YouTube を流しているときに効く (スマホ幅も, #66)。
-           動画の iframe は動かすと読み込み直しになるので DOM は動かさず、display: contents で
-           入れ子を外して .app-layout のグリッドの中で並べ替える。 */
-        @media all {
-            body.theater[data-video="youtube"] { overflow-x: clip; }
-            body.theater[data-video="youtube"] .app-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-            body.theater[data-video="youtube"] .main-col,
-            body.theater[data-video="youtube"] .now-playing,
-            body.theater[data-video="youtube"] .now-playing > .card-body,
-            body.theater[data-video="youtube"] #youtubeWrapper { display: contents !important; }
-            body.theater[data-video="youtube"] #welcome-guide { order: 1; }
-            body.theater[data-video="youtube"] .timer-col { grid-row: auto; top: 0; z-index: 10; }
-            body.theater[data-video="youtube"] .timer-card { position: relative; overflow: hidden; }
-            body.theater[data-video="youtube"] .timer-card::after {
-                content: ""; position: absolute; left: 0; bottom: 0; height: 3px;
-                width: calc(var(--pt-elapsed, 0) * 100%); background: var(--ph); transition: width 1s linear;
-            }
-            body.theater[data-video="youtube"] .timer-body { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 10px 20px; }
-            body.theater[data-video="youtube"] .timer-ring { width: auto; aspect-ratio: auto; }
-            body.theater[data-video="youtube"] .timer-ring svg { display: none; }
-            body.theater[data-video="youtube"] .ring-in { position: static; display: flex; align-items: center; gap: 16px; }
-            body.theater[data-video="youtube"] .timer-digits { font-size: 40px; }
-            body.theater[data-video="youtube"] .timer-btns { margin-left: auto; }
-            body.theater[data-video="youtube"] .btn-main { --bs-btn-padding-y: 8px; --bs-btn-font-size: 15px; min-width: 140px; }
-            body.theater[data-video="youtube"] .kbd-hint,
-            body.theater[data-video="youtube"] .wipe-box { display: none !important; }
-            /* 横幅は画面いっぱい (左右の余白を打ち消す)。高さは 16:9 だが、下のタイマーのバーが
-               スクロールせずに見えるところまでに抑える。余った左右は YouTube と同じく黒帯 */
-            body.theater[data-video="youtube"] #youtubeContainer {
-                order: -1; width: 100vw; margin-inline: calc(50% - 50vw); margin-top: -6px;
-                aspect-ratio: auto; height: min(56.25vw, calc(100vh - 190px)); min-height: min(360px, 56.25vw); max-height: none;
-                background: #000;
-            }
-            body.theater[data-video="youtube"] .yt-strip { padding-top: 0; }
-            body.theater[data-video="youtube"] .yt-tools { margin-top: -8px; }
-            body.theater[data-video="youtube"] .now-playing .np-head { display: none; }
-        }
-
-        /* YouTube 動画は列幅いっぱい・16:9。高さは画面に収まる範囲で最大化。
-           (PC ではタイマーが左列にあるので、動画の上には重ならない) */
-        #youtubeContainer,
+        /* ローカル動画は列幅いっぱい・16:9。高さは画面に収まる範囲で最大化。 */
         #localVideoContainer { width: 100%; aspect-ratio: 16 / 9; max-height: 70vh; }
         #localVideoContainer video { width: 100%; height: 100%; display: block; background: #000; }
-        #youtubeContainer iframe {
-            width: 100% !important;
-            height: 100% !important;
-            border: 0;
-            display: block;
-        }
     </style>
     <!-- Google tag (gtag.js) -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-1RJ8SFSVDC"></script>
@@ -426,8 +344,6 @@
         <header class="app-top">
             <h1 class="app-logo"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="9" fill="#c8401f"/><path d="M12 4c0-1.5 1-2.5 2.5-2.5M9 5.5c1.5-1 4.5-1 6 0" stroke="#1a7d52" stroke-width="2" fill="none" stroke-linecap="round"/></svg><span>ポモドーロタイマー</span><span class="visually-hidden"> - 無料オンラインツール</span></h1>
             <nav class="app-actions" aria-label="メニュー">
-                <!-- シアター表示 (#60)。YouTube を流しているときだけ出す (スマホ幅も, #66) -->
-                <button type="button" id="theater-btn" class="btn btn-quiet theater-btn" aria-pressed="false" title="シアター表示 (t)" aria-keyshortcuts="t"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/></svg><span id="theater-btn-label">シアター表示</span></button>
                 <button type="button" id="welcome-open-btn" class="btn btn-quiet"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></svg><span>使い方</span></button>
                 <button type="button" id="panel-settings-toggle" class="btn btn-quiet collapsed"
                     data-bs-toggle="collapse" data-bs-target="#panel-settings"
@@ -465,7 +381,7 @@
                             <button id="skip-btn" class="btn btn-round" style="display:none;" title="スキップ"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 5l10 7-10 7zM17 5h2v14h-2z"/></svg><span class="visually-hidden">スキップ</span></button>
                         </div>
                         <p class="kbd-hint"><kbd>Space</kbd> キーで開始・一時停止</p>
-                        <!-- ワイプ (最前面の小窓)。YouTube 再生中は動画と残り時間、それ以外は残り時間を大きく出す。
+                        <!-- ワイプ (最前面の小窓)。残り時間を大きく出す。
                              Document PiP 対応ブラウザだけ JS で表示する -->
                         <div id="timer-pip-row" class="wipe-box" style="display:none !important;">
                             <div class="wipe-head">
@@ -493,14 +409,14 @@
                         </div>
                         <ol class="welcome-steps">
                             <li><strong>「スタート」を押す</strong>だけで、作業時間と休憩時間を自動で交互に繰り返します。切り替わるときにタイマー音が鳴ります。途中で「一時停止」「スキップ」「リセット」もできます。</li>
-                            <li><strong>音源を選ぶ</strong>：画面の「設定」で、作業中と休憩中に流す音を BGM・YouTube・Voicy・手元の音楽/動画ファイル・音なしから選べます。
+                            <li><strong>音源を選ぶ</strong>：画面の「設定」で、作業中と休憩中に流す音を BGM・Voicy・手元の音楽/動画ファイル・音なしから選べます。
                                 <button type="button" id="welcome-open-settings" class="btn btn-link btn-sm p-0 align-baseline">設定を開く</button></li>
                             <li>BGM の音量は 0 にしないでください（ブラウザの仕様でタイマーが止まることがあります）。</li>
                         </ol>
                         <details class="small text-muted mb-3 mt-2">
                             <summary>上級者向けの機能</summary>
                             <ul class="mt-2 mb-0 ps-3">
-                                <li><strong>Chrome 拡張機能</strong>：開いている YouTube タブを再生リストへ一括で追加できます。
+                                <li><strong>Chrome 拡張機能</strong>：ツールバーのアイコンに残り時間を表示できます。
                                     <a href="https://github.com/FujimotoMasahiro/PomodoroTimer/blob/main/extension/README.md"
                                         target="_blank" rel="noopener">インストール手順</a></li>
                             </ul>
@@ -528,16 +444,6 @@
                         <div id="voicyWrapper" class="active-source-content" style="display:none;">
                             <div id="voicyContainer"></div>
                             <p class="text-muted small mb-0 mt-2">Voicy プレイヤー内の再生ボタンを 1 回押してください。</p>
-                        </div>
-                        <div id="youtubeWrapper" class="active-source-content" style="display:none;">
-                            <div id="youtubeContainer"></div>
-                            <!-- 再生リスト (今のモードで流す動画)。クリックでその動画へ切り替える (#60) -->
-                            <div id="yt-strip" class="yt-strip" role="list" aria-label="再生リスト"></div>
-                            <div class="yt-tools">
-                                <div id="yt-pip-row" style="display:none !important;">
-                                    <button type="button" id="yt-pip-btn" class="btn btn-outline-secondary btn-sm">ワイプで表示</button>
-                                </div>
-                            </div>
                         </div>
                         <div id="localWrapper" class="active-source-content" style="display:none;">
                             <audio id="localAudioPlayer" controls class="w-100" style="display:none;"></audio>
@@ -572,7 +478,6 @@
                                     <select id="work-source" class="form-select">
                                         <option value="bgm">BGM (Novoice.mp3)</option>
                                         <option value="voicy">Voicy</option>
-                                        <option value="youtube">YouTube</option>
                                         <option value="local">ローカルファイル (音源・動画)</option>
                                         <option value="none">音なし</option>
                                     </select>
@@ -582,7 +487,6 @@
                                     <select id="break-source" class="form-select">
                                         <option value="bgm">BGM (Drifting Clouds.mp3)</option>
                                         <option value="voicy">Voicy</option>
-                                        <option value="youtube">YouTube</option>
                                         <option value="local">ローカルファイル (音源・動画)</option>
                                         <option value="none">音なし</option>
                                     </select>
@@ -594,24 +498,6 @@
                                         placeholder="https://voicy.jp/embed/channel/チャンネル番号">
                                     <div class="form-text">聴きたい Voicy チャンネルの埋め込み URL を入力してください。</div>
                                 </div>
-                                <div class="mb-3 source-setting" id="youtube-settings" data-source="youtube">
-                                    <label class="form-label d-block">YouTube 再生リスト</label>
-                                    <div class="btn-group btn-group-sm mb-2" role="group" aria-label="再生モード">
-                                        <input type="radio" class="btn-check" name="yt-mode" id="yt-mode-work" value="work"
-                                            autocomplete="off" checked>
-                                        <label class="btn btn-outline-primary" for="yt-mode-work">作業モード（垂れ流し）</label>
-                                        <input type="radio" class="btn-check" name="yt-mode" id="yt-mode-study" value="study"
-                                            autocomplete="off">
-                                        <label class="btn btn-outline-primary" for="yt-mode-study">勉強モード</label>
-                                    </div>
-                                    <div id="youtube-url-list"></div>
-                                    <div class="form-text">
-                                        各行のチェックボックスにチェックを入れた動画が「勉強用（しっかり見る）」です。
-                                        勉強モードはチェック済み、作業モードは未チェックの動画だけを上から順に再生します。
-                                        URL を入力すると新しい入力欄が自動で追加されます。
-                                    </div>
-                                </div>
-
                                 <div class="mb-3 source-setting" id="local-settings" data-source="local">
                                     <label class="form-label d-block">ローカルファイル (音源・動画)</label>
                                     <!-- ローカルファイルの管理 UI。ローカルを今流しているときは「いま流れている音」カードへ移し (#46)、
@@ -663,7 +549,7 @@
         <section class="about" aria-labelledby="about-title">
             <h2 id="about-title" class="about-title">無料のポモドーロタイマーで、勉強や仕事に集中</h2>
             <p class="about-lead">
-                このページは、登録不要ですぐに使えるオンラインのポモドーロタイマーです。25分の作業と5分の休憩を自動でくり返し、4回ごとに長めの休憩をとります。作業中は作業用BGMや好きな YouTube・Voicy・手元の音楽を流して、休憩になったら音も自動で切り替わります。
+                このページは、登録不要ですぐに使えるオンラインのポモドーロタイマーです。25分の作業と5分の休憩を自動でくり返し、4回ごとに長めの休憩をとります。作業中は作業用BGMや好きな Voicy・手元の音楽を流して、休憩になったら音も自動で切り替わります。
             </p>
             <div class="about-grid">
                 <div>
@@ -684,7 +570,7 @@
                     <h3>このタイマーの特長</h3>
                     <ul>
                         <li>無料・会員登録なし</li>
-                        <li>作業用BGM・YouTube・Voicy・手元のファイルを再生</li>
+                        <li>作業用BGM・Voicy・手元のファイルを再生</li>
                         <li>ほかの画面の上に残り時間を出せるワイプ表示</li>
                         <li>PC でもスマホでもブラウザだけで使える</li>
                     </ul>
@@ -700,8 +586,8 @@
                     <p>25分の作業と5分の休憩を1セットとしてくり返し、4セットごとに長めの休憩をとる時間管理術です。1980年代にフランチェスコ・シリロ氏が考案しました。作業時間を短く区切ることで集中が続きやすく、休憩をはさむことで疲れをためにくくなります。</p>
                 </details>
                 <details class="faq-item">
-                    <summary>作業中に音楽やYouTubeを流せますか？</summary>
-                    <p>はい。「設定」から、作業中と休憩中に流す音を作業用BGM・YouTube・Voicy・手元の音楽や動画ファイル・音なしの中から別々に選べます。作業から休憩へ切り替わると、流れる音も自動で切り替わります。</p>
+                    <summary>作業中に音楽を流せますか？</summary>
+                    <p>はい。「設定」から、作業中と休憩中に流す音を作業用BGM・Voicy・手元の音楽や動画ファイル・音なしの中から別々に選べます。作業から休憩へ切り替わると、流れる音も自動で切り替わります。</p>
                 </details>
                 <details class="faq-item">
                     <summary>スマホでも使えますか？</summary>
@@ -738,10 +624,10 @@
         },
         {
             "@type": "Question",
-            "name": "作業中に音楽やYouTubeを流せますか？",
+            "name": "作業中に音楽を流せますか？",
             "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "はい。「設定」から、作業中と休憩中に流す音を作業用BGM・YouTube・Voicy・手元の音楽や動画ファイル・音なしの中から別々に選べます。作業から休憩へ切り替わると、流れる音も自動で切り替わります。"
+                "text": "はい。「設定」から、作業中と休憩中に流す音を作業用BGM・Voicy・手元の音楽や動画ファイル・音なしの中から別々に選べます。作業から休憩へ切り替わると、流れる音も自動で切り替わります。"
             }
         },
         {
@@ -778,33 +664,6 @@
             <a href="terms.html">利用規約</a>
             <a href="https://github.com/FujimotoMasahiro/PomodoroTimer/blob/main/extension/README.md" target="_blank" rel="noopener">Chrome 拡張機能</a>
         </footer>
-    </div>
-
-    <!-- 拡張機能インストール案内モーダル (未インストール時のみ JS 側から表示) -->
-    <div class="modal fade" id="extInstallModal" tabindex="-1" aria-labelledby="extInstallModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="extInstallModalLabel">YouTube タブ一括追加 拡張機能</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="閉じる"></button>
-                </div>
-                <div class="modal-body">
-                    <p class="mb-2">開いている YouTube タブの URL を、ワンクリックで再生リストに追加できる Chrome 拡張機能があります。</p>
-                    <p class="small text-muted mb-0">インストール方法は
-                        <a href="https://github.com/FujimotoMasahiro/PomodoroTimer/blob/main/extension/README.md" target="_blank" rel="noopener" id="extInstallGuideLink">インストール手順（GitHub）</a>
-                        をご覧ください。新しいタブで開きます。</p>
-                </div>
-                <div class="modal-footer">
-                    <div class="form-check me-auto">
-                        <input type="checkbox" id="extDismissForever" class="form-check-input">
-                        <label for="extDismissForever" class="form-check-label small">今後表示しない</label>
-                    </div>
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">後で</button>
-                    <a href="https://github.com/FujimotoMasahiro/PomodoroTimer/blob/main/extension/README.md"
-                        target="_blank" rel="noopener" class="btn btn-primary" id="extInstallGuideBtn">インストール手順を見る</a>
-                </div>
-            </div>
-        </div>
     </div>
 
     <!-- Bootstrap JS -->

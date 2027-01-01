@@ -10,7 +10,7 @@
 // 動作中は終了時刻 (endTime) から service worker 側でも毎秒計算し直すため、
 // バックグラウンドでページの tick が間引かれてもアイコンは 1 秒ごとに進む。
 
-const DEFAULT_TITLE = 'YouTube タブを PomodoroTimer に追加';
+const DEFAULT_TITLE = 'PomodoroTimer';
 
 const PHASES = {
     work: { label: '作業中', bg: '#0d6efd', fg: '#ffffff' },
@@ -76,7 +76,7 @@ async function renderTimer() {
                 32: drawTimerIcon(32, mm, ss, colors),
             },
         });
-        await chrome.action.setTitle({ title: `${status} 残り ${mm}:${ss}\nクリック: ${DEFAULT_TITLE}` });
+        await chrome.action.setTitle({ title: `${status} 残り ${mm}:${ss}` });
     } catch (_) { /* 描画に失敗しても本体機能には影響させない */ }
 }
 

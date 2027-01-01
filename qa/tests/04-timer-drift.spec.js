@@ -19,15 +19,12 @@ import { test, expect } from './fixtures.js';
 const NOISE_HOSTS = [
   'googletagmanager.com',
   'google-analytics.com',
-  'www.youtube.com/iframe_api',
-  'img.youtube.com',
-  'i.ytimg.com',
   'voicy.jp',
 ];
 
 // Clock を固定時刻でインストールしてから index.html を開く。
 async function gotoAppWithClock(page, opts = {}) {
-  const { dismissExtModal = true, localStorage: ls = {} } = opts;
+  const { localStorage: ls = {} } = opts;
 
   await page.route('**/*', (route) => {
     const url = route.request().url();
@@ -36,7 +33,6 @@ async function gotoAppWithClock(page, opts = {}) {
   });
 
   const seed = { ...ls };
-  if (dismissExtModal) seed['pomodoro_yt_ext_dismissed'] = 'true';
   await page.addInitScript((entries) => {
     try {
       for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v);
